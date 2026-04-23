@@ -57,7 +57,7 @@ const evalPanels=(json,L,W,H,e,g)=>{
 const NON_BODY=new Set(["Glue","G","Pat","Flap","Aba"]);
 /* Devolve array de {l, w} para o print code dado, ou [] se nenhum/erro */
 const parsePrintZones=(rawJson,code,panelsL,panelsW)=>{
-  if(rawJson==null)return[];
+  if(rawJson==null||rawJson==="")return[];
   let obj;
   try{obj=typeof rawJson==="string"?JSON.parse(rawJson):rawJson;}
   catch(e){console.warn("print_zones parse error",e);return[];}
@@ -221,10 +221,12 @@ const machineFits=(m,shL,shW)=>{
 /* DataTable */
 /* Editable cell */
 function EditCell({value,onChange,num,opts,fmt}){
+  /* Stringify para edição: objectos viram JSON (suporta JSONB columns como print_zones), null/undefined → "" */
+  const toStr=v=>v==null?"":(typeof v==="object"?JSON.stringify(v):String(v));
   const[editing,setEditing]=useState(false);
-  const[val,setVal]=useState(String(value!==undefined?value:""));
+  const[val,setVal]=useState(toStr(value));
   const ref=useRef(null);
-  useEffect(()=>{setVal(String(value!==undefined?value:""));},[value]);
+  useEffect(()=>{setVal(toStr(value));},[value]);
   useEffect(()=>{if(editing&&ref.current)ref.current.focus();},[editing]);
   const commit=()=>{
     setEditing(false);
@@ -241,7 +243,7 @@ function EditCell({value,onChange,num,opts,fmt}){
   if(opts){
     return <td style={{...tdS,padding:"4px 6px"}}><select ref={ref} style={{...inS,padding:"6px 8px",fontSize:13}} value={val} onChange={e=>{setVal(e.target.value);}} onBlur={commit}>{opts.map(o=><option key={o} value={o}>{o}</option>)}</select></td>;
   }
-  return <td style={{...tdS,padding:"4px 6px"}}><input ref={ref} style={{...inS,padding:"6px 8px",fontSize:13,fontFamily:num?"monospace":"inherit"}} type={num?"number":"text"} value={val} onChange={e=>setVal(e.target.value)} onBlur={commit} onKeyDown={e=>{if(e.key==="Enter")commit();if(e.key==="Escape"){setVal(String(value!==undefined?value:""));setEditing(false);}}}/></td>;
+  return <td style={{...tdS,padding:"4px 6px"}}><input ref={ref} style={{...inS,padding:"6px 8px",fontSize:13,fontFamily:num?"monospace":"inherit"}} type={num?"number":"text"} value={val} onChange={e=>setVal(e.target.value)} onBlur={commit} onKeyDown={e=>{if(e.key==="Enter")commit();if(e.key==="Escape"){setVal(toStr(value));setEditing(false);}}}/></td>;
 }
 
 function DataTable({rows,setRows,cols,idKey,onSaveRow,onDeleteRow}){
@@ -394,7 +396,9 @@ function App(){
   const delPL=r=>autoDelete("print_locations","code",r,r.code);
   const savePA=r=>autoSave("pallets",uPA,r);
   const delPA=r=>autoDelete("pallets","id",r,r.palletTypeId);
-  const saveFM=r=>autoSave("fefco_models",x=>x,r);
+  /* Para fefco_models, print_zones precisa ser parsed de volta para objecto antes de gravar (PostgREST espera JSONB nativo, não JSON-string) */
+  const uFM=r=>{const out={...r};if(typeof out.print_zones==="string"){const s=out.print_zones.trim();if(s===""||s==="null")out.print_zones=null;else{try{out.print_zones=JSON.parse(s);}catch(e){/* mantém string — Postgres rejeita e mostra erro genérico */}}}return out;};
+  const saveFM=r=>autoSave("fefco_models",uFM,r);
   const delFM=r=>autoDelete("fefco_models","id",r,r.id);
   const saveGL=()=>{if(!tk||!isAdmin)return;setSaveStatus("saving");sbFrom("globals").upsert(tk,[uGL(globals)]).then(()=>{setSaveStatus("saved");setTimeout(()=>setSaveStatus(""),1500);}).catch(()=>{setSaveStatus("error");setTimeout(()=>setSaveStatus(""),2500);});};
 
