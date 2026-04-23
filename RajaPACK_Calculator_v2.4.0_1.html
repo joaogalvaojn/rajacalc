@@ -135,7 +135,7 @@ function SheetSVG({sheetL:sL,sheetW:sW,panelsL,panelsW,printCode,modelId,printZo
   if(printZones&&printCode&&printCode!=="00"){
     const zones=parsePrintZones(printZones,printCode,panelsL,panelsW);
     const isM=printSize==="M";
-    const pad=isM?(1-Math.sqrt(0.5))/2:0; /* M = 50% da área total → ~70.7% por lado */
+    const pad=isM?0.25:0.125; /* L = 75% por lado (~56% área); M = 50% por lado (25% área) */
     zones.forEach(z=>{
       let x0=ox,y0=oy;
       for(let i=0;i<z.l;i++)x0+=Math.max(panelsL[i].s*sc,1);
@@ -145,7 +145,7 @@ function SheetSVG({sheetL:sL,sheetW:sW,panelsL,panelsW,printCode,modelId,printZo
       const px=x0+pw*pad,py=y0+ph*pad;
       const rectW=pw*(1-2*pad),rectH=ph*(1-2*pad);
       if(rectW<8||rectH<8)return;
-      els.push(<rect key={k()} x={px} y={py} width={rectW} height={rectH} fill="rgba(0,118,206,0.08)" stroke={T.pri} strokeWidth="1" strokeDasharray="4 3"/>);
+      els.push(<rect key={k()} x={px} y={py} width={rectW} height={rectH} fill="#fff" stroke={T.pri} strokeWidth="1" strokeDasharray="4 3"/>);
       const fs=Math.min(11,Math.min(rectW,rectH)*0.25);
       if(fs>=7){
         els.push(<text key={k()} x={px+rectW/2} y={py+rectH/2+fs*0.35} textAnchor="middle" fill={T.priD} fontSize={fs} fontWeight="700">LOGO</text>);
