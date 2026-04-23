@@ -427,6 +427,7 @@ Return ONLY a JSON array, no text, no explanation:
     const glueFlap=(fefco.glue||0)+(ct.flapOffsetMm||0);
     const shL=evalF(fefco.formula_sl,L,W,H,comp,glueFlap),shW=evalF(fefco.formula_sw,L,W,H,comp,glueFlap);
     const m2=(shL*shW)/1e6;
+    const availMachines=(shL>0&&shW>0)?machines.filter(m=>machineFits(m,shL,shW)):machines;
     const pal=pallets.find(p=>p.palletTypeId===c.palletTypeId);
     const fA=L+W,fB=H+W,fH=comp*2;let fitL=0,fitW=0,ly=0,bpp=0,flatL=fA,flatW=fB;
     if(pal){const o1=Math.floor(pal.lengthMm/fA)*Math.floor(pal.widthMm/fB),o2=Math.floor(pal.lengthMm/fB)*Math.floor(pal.widthMm/fA);if(o2>o1){fitL=Math.max(1,Math.floor(pal.lengthMm/fB));fitW=Math.max(1,Math.floor(pal.widthMm/fA));flatL=fB;flatW=fA;}else{fitL=Math.max(1,Math.floor(pal.lengthMm/fA));fitW=Math.max(1,Math.floor(pal.widthMm/fB));}ly=Math.max(1,Math.floor(pal.maxHeightMm/Math.max(fH,1)));bpp=fitL*fitW*ly;}
@@ -485,7 +486,7 @@ Return ONLY a JSON array, no text, no explanation:
     const cUp=calcForQty(optUp);
 
     const pnL=evalPanels(fefco.panels_l,L,W,H,comp,glueFlap),pnW=evalPanels(fefco.panels_w,L,W,H,comp,glueFlap);
-    return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:fH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optDown,optUp,cDown,cUp};
+    return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:fH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optDown,optUp,cDown,cUp,availMachines};
   },[c,cardTypes,machines,printLocs,globals,transport,pallets,fefcoModels]);
 
   const selFefco=fefcoModels.find(m=>m.id===c.fefcoId)||fefcoModels[0]||D_FM[0];
