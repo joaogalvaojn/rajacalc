@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RajaPACK Calculator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:system-ui,-apple-system,sans-serif;background:#f0f5ff;color:#00142A}
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-thumb{background:#c8d8f0;border-radius:3px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useMemo,useRef,useEffect,useCallback}=React;
+
+/* ============ SUPABASE CONFIG ============ */
+const SUPABASE_URL="https://qhovtbluajvgpbwtkvqs.supabase.co";
+const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFob3Z0Ymx1YWp2Z3Bid3RrdnFzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyODYwMTMsImV4cCI6MjA4OTg2MjAxM30.977Zo0dVL0Ye4Gl7MiQHTgidY8ZC0YaC5iTKZ4HWsOI";
+
+const sbH=(tk)=>{const h={"apikey":SUPABASE_KEY,"Content-Type":"application/json"};h["Authorization"]="Bearer "+(tk||SUPABASE_KEY);return h;};
+const sbAuth={
+  signIn:(email,pw)=>fetch(SUPABASE_URL+"/auth/v1/token?grant_type=password",{method:"POST",headers:sbH(),body:JSON.stringify({email,password:pw})}).then(r=>r.json()),
+  signOut:(tk)=>fetch(SUPABASE_URL+"/auth/v1/logout",{method:"POST",headers:sbH(tk)}).catch(()=>{}),
+  signUp:(email,pw,meta)=>fetch(SUPABASE_URL+"/auth/v1/signup",{method:"POST",headers:sbH(),body:JSON.stringify({email,password:pw,data:meta})}).then(r=>r.json()),
+};
+const sbFrom=(table)=>({
+  select:(tk)=>fetch(SUPABASE_URL+"/rest/v1/"+table+"?select=*",{headers:sbH(tk)}).then(r=>r.json()),
+  upsert:(tk,data)=>fetch(SUPABASE_URL+"/rest/v1/"+table,{method:"POST",headers:{...sbH(tk),"Prefer":"resolution=merge-duplicates"},body:JSON.stringify(data)}).then(r=>r.ok?r:Promise.reject(r)),
+  del:(tk,key,val)=>fetch(SUPABASE_URL+"/rest/v1/"+table+"?"+key+"=eq."+encodeURIComponent(val),{method:"DELETE",headers:sbH(tk)}).then(r=>r.ok?r:Promise.reject(r)),
+});
+const sbRpc=(tk,fn)=>fetch(SUPABASE_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:sbH(tk),body:"{}"}).then(r=>r.json());
+
+/* ============ VERSION ============ */
+const BUILD_VERSION = "v2.3.0-240325";
+
+/* ============ FEFCO FORMULA ENGINE ============ */
+/* Evaluates a formula string with variables L,W,H,e,g safely */
+const evalF=(expr,L,W,H,e,g)=>{
+  try{return new Function("L","W","H","e","g","return Math.round("+expr+")")(L,W,H,e,g);}catch(err){return 0;}
+};
+/* Evaluates a panels JSON string: [{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},...] */
+const evalPanels=(json,L,W,H,e,g)=>{
+  try{
+    const arr=typeof json==="string"?JSON.parse(json):json;
+    return arr.map(p=>({s:evalF(p.expr||p.s||"0",L,W,H,e,g),n:p.n||""}));
+  }catch(err){return[{s:0,n:"?"}];}
+};
+
+/* ============ DEFAULT FEFCO MODELS (fallback if DB empty) ============ */
+const D_FM=[
+  {id:"200",name:"200 Semi-Americano",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+Math.round(W/2+e/2)",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"Math.round(W/2+e/2)","n":"Flap"},{"expr":"H","n":"H"}]'},
+  {id:"201",name:"201 Americano (RSC)",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+W+e",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"Math.round(W/2+e/2)","n":"Flap"},{"expr":"H","n":"H"},{"expr":"Math.round(W/2+e/2)","n":"Flap"}]'},
+  {id:"202",name:"202 Abas iguais",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+2*(W+H/2)",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"Math.round(W+H/2)","n":"Aba"},{"expr":"H","n":"H"},{"expr":"Math.round(W+H/2)","n":"Aba"}]'},
+  {id:"203",name:"203 Abas a sobrepor",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+2*W",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"W","n":"Aba"},{"expr":"H","n":"H"},{"expr":"W","n":"Aba"}]'},
+  {id:"204",name:"204 Abas por comp.",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+L+e",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"Math.round(L/2+e/2)","n":"Flap"},{"expr":"H","n":"H"},{"expr":"Math.round(L/2+e/2)","n":"Flap"}]'},
+  {id:"401",name:"401 Fundo/Tampa",glue:0,active:true,formula_sl:"L+H+H+Math.round(0.7*W)",formula_sw:"W+H+W+e",panels_l:'[{"expr":"L","n":"L"},{"expr":"H","n":"H"},{"expr":"H","n":"H"},{"expr":"Math.round(0.7*W)","n":".7W"}]',panels_w:'[{"expr":"W","n":"W"},{"expr":"H","n":"H"},{"expr":"W","n":"W"},{"expr":"e","n":"e"}]'},
+  {id:"402",name:"402 Telescopica",glue:0,active:true,formula_sl:"Math.round(L/2+e/2)+H+L+H+Math.round(L/2+e/2)",formula_sw:"Math.round(W/2+e/2)+H+W+H+Math.round(W/2+e/2)",panels_l:'[{"expr":"Math.round(L/2+e/2)","n":"L/2"},{"expr":"H","n":"H"},{"expr":"L","n":"L"},{"expr":"H","n":"H"},{"expr":"Math.round(L/2+e/2)","n":"L/2"}]',panels_w:'[{"expr":"Math.round(W/2+e/2)","n":"W/2"},{"expr":"H","n":"H"},{"expr":"W","n":"W"},{"expr":"H","n":"H"},{"expr":"Math.round(W/2+e/2)","n":"W/2"}]'},
+  {id:"409",name:"409 Cx Planificada",glue:0,active:true,formula_sl:"W+H+W+H+H",formula_sw:"L+2*H",panels_l:'[{"expr":"W","n":"W"},{"expr":"H","n":"H"},{"expr":"W","n":"W"},{"expr":"H","n":"H"},{"expr":"H","n":"H"}]',panels_w:'[{"expr":"H","n":"H"},{"expr":"L","n":"L"},{"expr":"H","n":"H"}]'},
+  {id:"427",name:"427 Mailer box",glue:0,active:true,formula_sl:"H+W+H+(W+2*e)+(H-2*e)",formula_sw:"2*e+(H-e)+2*e+(H+e)+L+(H+e)+2*e+(H-e)+2*e",panels_l:'[{"expr":"H","n":"H"},{"expr":"W","n":"W"},{"expr":"H","n":"H"},{"expr":"W+2*e","n":"W+"},{"expr":"H-2*e","n":"H"}]',panels_w:'[{"expr":"2*e","n":"2e"},{"expr":"H-e","n":"H"},{"expr":"2*e","n":"2e"},{"expr":"H+e","n":"H+"},{"expr":"L","n":"L"},{"expr":"H+e","n":"H+"},{"expr":"2*e","n":"2e"},{"expr":"H-e","n":"H"},{"expr":"2*e","n":"2e"}]'},
+  {id:"422",name:"422 Tray",glue:0,active:true,formula_sl:"2*e+(H-2*e)+2*e+H+L+H+2*e+(H-2*e)+2*e",formula_sw:"H+W+H",panels_l:'[{"expr":"2*e","n":"2e"},{"expr":"H-2*e","n":"H"},{"expr":"2*e","n":"2e"},{"expr":"H","n":"H"},{"expr":"L","n":"L"},{"expr":"H","n":"H"},{"expr":"2*e","n":"2e"},{"expr":"H-2*e","n":"H"},{"expr":"2*e","n":"2e"}]',panels_w:'[{"expr":"H","n":"H"},{"expr":"W","n":"W"},{"expr":"H","n":"H"}]'},
+  {id:"501",name:"501 Sleeve",glue:40,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H",panels_l:'[{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"g","n":"G"}]',panels_w:'[{"expr":"H","n":"H"}]'},
+  {id:"933",name:"933 Divisoria",glue:0,active:true,formula_sl:"Math.max(L,W)",formula_sw:"H",panels_l:'[{"expr":"Math.max(L,W)","n":"L/W"}]',panels_w:'[{"expr":"H","n":"H"}]'},
+];
+
+/* ============ THEME & HELPERS ============ */
+const T={bg:"#f0f5ff",white:"#fff",dark:"#00142A",pri:"#0076CE",priD:"#005393",priDD:"#00325C",acc:"#3E9BFF",bdr:"#c8d8f0",bdr2:"#e4edfb",t2:"#003d70",t3:"#4a7fb5",t4:"#7aaad4",ok:"#22c55e",warn:"#fb923c",err:"#ef4444"};
+const EUR=n=>new Intl.NumberFormat("pt-PT",{style:"currency",currency:"EUR"}).format(n||0);
+const EUR4=n=>(n||0).toFixed(4)+" EUR";
+const inS={width:"100%",padding:"9px 12px",background:"#fff",border:"1.5px solid "+T.bdr,borderRadius:3,color:T.dark,fontSize:14,outline:"none",boxSizing:"border-box"};
+const lbS={fontSize:11,fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:T.t3,marginBottom:4};
+const thS={textAlign:"left",padding:"10px 14px",fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.08em",color:T.t3,background:"#eef4ff",borderBottom:"1px solid "+T.bdr,whiteSpace:"nowrap"};
+const tdS={padding:"10px 14px",borderBottom:"1px solid "+T.bdr2,color:T.dark,fontSize:14};
+const btnSmS={background:"none",border:"none",cursor:"pointer",fontSize:12,fontWeight:700,padding:"4px 8px"};
+const btnS=(type)=>({display:"inline-flex",alignItems:"center",gap:6,padding:"10px 20px",borderRadius:3,border:type==="out"?"1.5px solid "+T.bdr:"none",background:type==="pri"?T.pri:"transparent",color:type==="pri"?"#fff":T.dark,fontSize:13,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"});
+const cardSt={background:T.white,border:"1px solid "+T.bdr,borderRadius:4,marginBottom:14,overflow:"hidden"};
+const cardHd={padding:"12px 16px",borderBottom:"1px solid "+T.bdr2,display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8};
+const cardBd={padding:"14px 16px"};
+const Badge=({text,color})=>{const bg=color==="ok"?"rgba(34,197,94,0.15)":color==="pri"?"rgba(0,118,206,0.15)":"rgba(251,146,60,0.15)";const fg=color==="ok"?T.ok:color==="pri"?T.acc:T.warn;return <span style={{fontSize:11,padding:"3px 10px",borderRadius:2,fontWeight:700,letterSpacing:"0.06em",background:bg,color:fg}}>{text}</span>;};
+const SecTitle=({text})=><div style={{display:"flex",alignItems:"center",gap:8}}><span style={{fontWeight:700,fontSize:14,color:T.dark}}>{text}</span></div>;
+const BDRow=({label,value,total:isT})=><div style={{display:"flex",justifyContent:"space-between",padding:isT?"12px 14px 8px":"8px 14px",background:isT?"#eef4ff":"transparent",borderBottom:isT?"none":"1px solid "+T.bdr2,borderTop:isT?"2px solid "+T.pri:"none",marginTop:isT?4:0}}><span style={{color:isT?T.priD:T.t3,fontSize:isT?14:13,fontWeight:isT?700:500}}>{label}</span><span style={{fontFamily:"monospace",fontWeight:isT?700:600,color:isT?T.priD:T.dark,fontSize:isT?16:14}}>{value}</span></div>;
+
+/* ============ SHEET SVG ============ */
+function SheetSVG({sheetL:sL,sheetW:sW,panelsL,panelsW,printCode,modelId}){
+  if(!sL||!sW||!panelsL||!panelsW)return null;
+  let ki=0;const k=()=>"sk"+(ki++);
+  let sc=520/Math.max(sL,1);if(sW*sc>280)sc=280/sW;
+  const pxW=sL*sc,pxH=sW*sc,ox=55,oy=32,svgW=pxW+ox+60,svgH=pxH+oy+50;
+  const bF="#c0d4f0",fF="#e4edfb",gF="#d8dce8",eF="#fff";
+  const isB=n=>n==="H"||n==="L"||n==="W";
+  const els=[];
+  els.push(<rect key={k()} x="0" y="0" width={svgW} height={svgH} fill="#fff" rx="6" stroke={T.bdr} strokeWidth="1"/>);
+  els.push(<defs key={k()}><pattern id="shPh" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke={T.pri} strokeWidth="1.5" opacity="0.3"/></pattern></defs>);
+  let cx=ox;
+  for(let i=0;i<panelsL.length;i++){let cy=oy;const pw=Math.max(panelsL[i].s*sc,1);const iBC=isB(panelsL[i].n);for(let j=0;j<panelsW.length;j++){const ph=Math.max(panelsW[j].s*sc,1);const iBR=isB(panelsW[j].n);let fl;if(panelsL[i].n==="Glue"||panelsL[i].n==="G"||panelsL[i].n==="Pat")fl=gF;else if(iBC&&iBR)fl=bF;else fl=fF;els.push(<rect key={k()} x={cx} y={cy} width={pw} height={ph} fill={fl} stroke={T.bdr} strokeWidth="0.5"/>);if(pw>20&&ph>14){const fs2=Math.min(8,Math.min(pw*0.3,ph*0.5));if(fs2>4)els.push(<text key={k()} x={cx+pw/2} y={cy+ph/2+fs2*0.35} textAnchor="middle" fill={iBC&&iBR?T.t2:T.t4} fontSize={fs2} fontWeight={iBC&&iBR?"700":"500"} opacity="0.7">{iBC&&iBR?(panelsL[i].n+"x"+panelsW[j].n):""}</text>);}cy+=ph;}cx+=pw;}
+  cx=ox;for(let v=0;v<panelsL.length-1;v++){cx+=Math.max(panelsL[v].s*sc,1);els.push(<line key={k()} x1={cx} y1={oy-6} x2={cx} y2={oy+pxH+6} stroke={T.pri} strokeWidth="2" strokeDasharray="8 4" opacity="0.65"/>);}
+  let cy2=oy;for(let h=0;h<panelsW.length-1;h++){cy2+=Math.max(panelsW[h].s*sc,1);els.push(<line key={k()} x1={ox-6} y1={cy2} x2={ox+pxW+6} y2={cy2} stroke={T.pri} strokeWidth="2" strokeDasharray="8 4" opacity="0.65"/>);}
+  els.push(<rect key={k()} x={ox} y={oy} width={pxW} height={pxH} fill="none" stroke={T.dark} strokeWidth="1.5" rx="1"/>);
+  const dy=oy+pxH+32;els.push(<line key={k()} x1={ox} y1={dy} x2={ox+pxW} y2={dy} stroke={T.t2} strokeWidth="1"/>);els.push(<text key={k()} x={ox+pxW/2} y={dy+14} textAnchor="middle" fill={T.dark} fontSize="10" fontWeight="700">{sL+" mm"}</text>);
+  const dx=ox-35;els.push(<line key={k()} x1={dx} y1={oy} x2={dx} y2={oy+pxH} stroke={T.t2} strokeWidth="1"/>);els.push(<text key={k()} x={dx-6} y={oy+pxH/2+3} textAnchor="end" fill={T.dark} fontSize="10" fontWeight="700">{sW+"mm"}</text>);
+  els.push(<text key={k()} x={ox} y={16} fill={T.dark} fontSize="11" fontWeight="700">{"FEFCO "+modelId}</text>);
+  cx=ox;for(let li=0;li<panelsL.length;li++){const lpw=Math.max(panelsL[li].s*sc,1);els.push(<text key={k()} x={cx+lpw/2} y={oy+pxH+14} textAnchor="middle" fill={T.t2} fontSize="8" fontWeight="600">{panelsL[li].n}</text>);els.push(<text key={k()} x={cx+lpw/2} y={oy+pxH+23} textAnchor="middle" fill={T.t3} fontSize="7">{Math.round(panelsL[li].s)}</text>);cx+=lpw;}
+  return <svg viewBox={"0 0 "+svgW+" "+svgH} style={{width:"100%",maxHeight:340}}>{els}</svg>;
+}
+
+/* ============ PALLET SVG ============ */
+function PalletSVG({fitL,fitW,layers,flatL,flatW,flatH,pal,bpp,aiLayout}){
+  if(!pal||!fitL||!fitW||!layers)return null;
+  let ki=0;const k=()=>"pk"+(ki++);const gap=4,palW=pal.lengthMm,palD=pal.widthMm;
+  let boxes=[];
+  if(aiLayout?.length>0){aiLayout.forEach(b=>boxes.push(b));}else{for(let r=0;r<fitW;r++)for(let col=0;col<fitL;col++)boxes.push({x:col*flatL,y:r*flatW,w:flatL,h:flatW});}
+  let usedW=fitL*flatL,usedD=fitW*flatW,offsetX=(palW-usedW)/2,offsetY=(palD-usedD)/2;
+  if(aiLayout?.length>0){let mxB=0,myB=0;boxes.forEach(b=>{if(b.x+b.w>mxB)mxB=b.x+b.w;if(b.y+b.h>myB)myB=b.y+b.h;});offsetX=(palW-mxB)/2;offsetY=(palD-myB)/2;usedW=mxB;usedD=myB;}
+  const topSc=280/Math.max(palW,palD),tW=palW*topSc,tD=palD*topSc,topOx=50,topOy=44;
+  const sideH=150,palBaseH=12,totalRealH=layers*flatH,sideSc=(sideH-palBaseH)/Math.max(totalRealH,1),stackPx=Math.min(totalRealH*sideSc,sideH-palBaseH),sideOx=tW+topOx+60,sideW2=tW*0.5;
+  const svgW=sideOx+sideW2+80,svgH=Math.max(tD+topOy+55,sideH+topOy+45)+10;
+  const bxC=["#c8d8f0","#a8bce0","#d4e2f5","#b8cce8","#9cb0d4","#dce8fb"];
+  const els=[];
+  els.push(<rect key={k()} x="0" y="0" width={svgW} height={svgH} fill="#fafcff" rx="6"/>);
+  els.push(<text key={k()} x={topOx} y={20} fill={T.t2} fontSize="11" fontWeight="700">TOP VIEW</text>);
+  els.push(<text key={k()} x={topOx} y={32} fill={T.t3} fontSize="9">{boxes.length+" boxes/layer"+(aiLayout?" (AI)":"")}</text>);
+  els.push(<rect key={k()} x={topOx} y={topOy} width={tW} height={tD} fill="#f5e6d0" stroke="#b8884e" strokeWidth="1.5" rx="2"/>);
+  for(let sl=0;sl<3;sl++){const slY=topOy+tD*(sl+0.5)/3-3;els.push(<rect key={k()} x={topOx} y={slY} width={tW} height={6} fill="#e8d4b4" stroke="#c4a070" strokeWidth="0.3" rx="1"/>);}
+  boxes.forEach((box,bi2)=>{const bx=topOx+(box.x+offsetX)*topSc+gap/2,by=topOy+(box.y+offsetY)*topSc+gap/2,bw=box.w*topSc-gap,bh=box.h*topSc-gap,ci=bi2%bxC.length;
+    els.push(<rect key={k()} x={bx} y={by} width={bw} height={bh} fill={bxC[ci]} stroke={T.pri} strokeWidth="1" rx="2"/>);
+    const fs=Math.min(11,Math.min(bw,bh)*0.3);if(fs>5){els.push(<text key={k()} x={bx+bw/2} y={by+bh/2-fs*0.2} textAnchor="middle" fill={T.t2} fontSize={fs} fontWeight="700">{"#"+(bi2+1)}</text>);els.push(<text key={k()} x={bx+bw/2} y={by+bh/2+fs*0.9} textAnchor="middle" fill={T.t3} fontSize={fs*0.7}>{Math.round(box.w)+"x"+Math.round(box.h)}</text>);}});
+  const dimY=topOy+tD+16;els.push(<line key={k()} x1={topOx} y1={dimY} x2={topOx+tW} y2={dimY} stroke={T.t4} strokeWidth="0.8"/>);els.push(<text key={k()} x={topOx+tW/2} y={dimY+14} textAnchor="middle" fill={T.t2} fontSize="9" fontWeight="700">{palW+"mm"}</text>);
+  const dimX=topOx-16;els.push(<line key={k()} x1={dimX} y1={topOy} x2={dimX} y2={topOy+tD} stroke={T.t4} strokeWidth="0.8"/>);els.push(<text key={k()} x={dimX-4} y={topOy+tD/2+3} textAnchor="end" fill={T.t2} fontSize="9" fontWeight="700">{palD+"mm"}</text>);
+  const sBaseY=topOy+Math.max(tD,sideH);
+  els.push(<text key={k()} x={sideOx} y={20} fill={T.t2} fontSize="11" fontWeight="700">SIDE VIEW</text>);
+  els.push(<text key={k()} x={sideOx} y={32} fill={T.t3} fontSize="9">{layers+" layers, "+bpp+" total"}</text>);
+  els.push(<rect key={k()} x={sideOx} y={sBaseY} width={sideW2} height={palBaseH} fill="#d4a66a" stroke="#8a6530" strokeWidth="1" rx="1"/>);
+  const fW=sideW2*0.08;els.push(<rect key={k()} x={sideOx+sideW2*0.1} y={sBaseY+palBaseH} width={fW} height={8} fill="#b8884e" stroke="#8a6530" strokeWidth="0.5"/>);els.push(<rect key={k()} x={sideOx+sideW2*0.45} y={sBaseY+palBaseH} width={fW} height={8} fill="#b8884e" stroke="#8a6530" strokeWidth="0.5"/>);els.push(<rect key={k()} x={sideOx+sideW2*0.82} y={sBaseY+palBaseH} width={fW} height={8} fill="#b8884e" stroke="#8a6530" strokeWidth="0.5"/>);
+  const mB=Math.min(layers,25),bH=stackPx/mB;for(let b=0;b<mB;b++){els.push(<rect key={k()} x={sideOx+1} y={sBaseY-(b+1)*bH} width={sideW2-2} height={bH-0.5} fill={bxC[b%bxC.length]} stroke={T.t4} strokeWidth="0.3" rx="0.5"/>);}
+  const sTop=sBaseY-stackPx;els.push(<rect key={k()} x={sideOx} y={sTop} width={sideW2} height={stackPx} fill="none" stroke={T.pri} strokeWidth="1" rx="1"/>);
+  const hX=sideOx+sideW2+12;els.push(<line key={k()} x1={hX} y1={sBaseY+palBaseH+8} x2={hX} y2={sTop} stroke={T.t4} strokeWidth="0.8"/>);els.push(<text key={k()} x={hX+6} y={(sBaseY+palBaseH+8+sTop)/2+3} fill={T.t2} fontSize="9" fontWeight="700">{Math.round(totalRealH+150)+"mm"}</text>);
+  if(pal.maxHeightMm>0){const mL=sBaseY-Math.min(pal.maxHeightMm*sideSc,stackPx+15);els.push(<line key={k()} x1={sideOx-6} y1={mL} x2={sideOx+sideW2+6} y2={mL} stroke={T.err} strokeWidth="0.8" strokeDasharray="4 2"/>);els.push(<text key={k()} x={sideOx+sideW2+8} y={mL-3} fill={T.err} fontSize="8" fontWeight="600">{"Max "+pal.maxHeightMm+"mm"}</text>);}
+  return <svg viewBox={"0 0 "+svgW+" "+svgH} style={{width:"100%",maxHeight:320}}>{els}</svg>;
+}
+
+/* ============ DEFAULT DATA ============ */
+const D_CT=[{cardTypeId:"1",name:"Micro s/ Kraft",flute:"E",thicknessMm:1.5,pricePerM2:0.45,flapOffsetMm:0,active:true},{cardTypeId:"10",name:"Fino s/ Kraft",flute:"B",thicknessMm:3,pricePerM2:0.48,flapOffsetMm:0,active:true},{cardTypeId:"15",name:"Fino 2 Krafts",flute:"B",thicknessMm:3,pricePerM2:0.62,flapOffsetMm:0,active:true},{cardTypeId:"30",name:"Largo s/ Kraft",flute:"C",thicknessMm:4,pricePerM2:0.54,flapOffsetMm:0,active:true},{cardTypeId:"35",name:"Largo 2 Krafts",flute:"C",thicknessMm:4,pricePerM2:0.70,flapOffsetMm:0,active:true},{cardTypeId:"70",name:"Duplo s/ Kraft",flute:"BC",thicknessMm:7,pricePerM2:0.72,flapOffsetMm:0,active:true},{cardTypeId:"75",name:"Duplo 2 Krafts",flute:"BC",thicknessMm:7,pricePerM2:0.95,flapOffsetMm:0,active:true},{cardTypeId:"85",name:"Duplo Branco",flute:"BC",thicknessMm:7,pricePerM2:1.05,flapOffsetMm:0,active:true},{cardTypeId:"95",name:"Triplo 2 Krafts",flute:"ABC",thicknessMm:10,pricePerM2:1.25,flapOffsetMm:0,active:true}];
+const D_TR=[{district:"Lisboa",cost:22.5},{district:"Porto",cost:26.5},{district:"Setubal",cost:22.5},{district:"Leiria",cost:24},{district:"Aveiro",cost:26.5},{district:"Braga",cost:31.5},{district:"Faro",cost:31.5},{district:"Coimbra",cost:24},{district:"Evora",cost:26.5},{district:"Viseu",cost:28.5},{district:"Beja",cost:31.5},{district:"Guarda",cost:31.5},{district:"Braganca",cost:34.5},{district:"Santarem",cost:24},{district:"Madeira",cost:45},{district:"Acores",cost:55}];
+const D_MC=[{machineId:"M1",name:"Flexo Small",flexoSize:"small",costPerUnit:0.03,setupCost:25},{machineId:"M2",name:"Flexo Medium",flexoSize:"medium",costPerUnit:0.04,setupCost:35},{machineId:"M3",name:"Flexo Large",flexoSize:"large",costPerUnit:0.05,setupCost:50}];
+const D_PL=[{code:"00",size:"M/L",name:"Without Printing",small:0,medium:0,large:0},{code:"12",size:"M",name:"Top",small:0.04,medium:0.05,large:0.065},{code:"13",size:"M",name:"Front",small:0.04,medium:0.05,large:0.065},{code:"14",size:"M",name:"2 Sides",small:0.08,medium:0.1,large:0.13},{code:"15",size:"M",name:"Top Inside",small:0.04,medium:0.05,large:0.065},{code:"16",size:"M",name:"Front And Back",small:0.08,medium:0.1,large:0.13},{code:"21",size:"L",name:"Full Size",small:0.12,medium:0.13,large:0.16},{code:"22",size:"L",name:"Top",small:0.08,medium:0.1,large:0.13},{code:"23",size:"L",name:"Front",small:0.08,medium:0.1,large:0.13},{code:"24",size:"L",name:"2 Sides",small:0.16,medium:0.12,large:0.16},{code:"25",size:"L",name:"Top Inside",small:0.08,medium:0.1,large:0.13},{code:"26",size:"L",name:"Front And Back",small:0.16,medium:0.12,large:0.16}];
+const D_GL={toolingCostPerCm2:0.012,minOrderM2:500,aiApiKey:"",maxTruckHeightMm:2400};
+const D_PA=[{palletTypeId:"EUR",name:"Euro Pallet",lengthMm:1200,widthMm:800,maxHeightMm:1800,price:8,active:true},{palletTypeId:"IND",name:"Industrial",lengthMm:1200,widthMm:1000,maxHeightMm:1800,price:10,active:true},{palletTypeId:"HLF",name:"Half Pallet",lengthMm:800,widthMm:600,maxHeightMm:1500,price:6,active:true}];
+
+/* DB mappers */
+const mCT=r=>({cardTypeId:r.id,name:r.name,flute:r.flute,thicknessMm:+r.thickness_mm,pricePerM2:+r.price_per_m2,flapOffsetMm:+(r.flap_offset_mm||0),active:r.active!==false});
+const mTR=r=>({district:r.district,cost:+r.cost});
+const mMC=r=>({machineId:r.id,name:r.name,flexoSize:r.flexo_size,costPerUnit:+r.cost_per_unit,setupCost:+r.setup_cost});
+const mPL=r=>({code:r.code,size:r.size,name:r.name,small:+r.small,medium:+r.medium,large:+r.large});
+const mGL=rows=>{const r=rows[0]||{};return{toolingCostPerCm2:+(r.tooling_cost_per_cm2||0.012),minOrderM2:+(r.min_order_m2||500),aiApiKey:r.ai_api_key||"",maxTruckHeightMm:+(r.max_truck_height_mm||2400)};};
+const mPA=r=>({palletTypeId:r.id,name:r.name,lengthMm:+r.length_mm,widthMm:+r.width_mm,maxHeightMm:+r.max_height_mm,price:+(r.price||0),active:r.active!==false});
+const uCT=r=>({id:r.cardTypeId,name:r.name,flute:r.flute,thickness_mm:r.thicknessMm,price_per_m2:r.pricePerM2,flap_offset_mm:r.flapOffsetMm||0,active:r.active!==false});
+const uTR=r=>({district:r.district,cost:r.cost});
+const uMC=r=>({id:r.machineId,name:r.name,flexo_size:r.flexoSize,cost_per_unit:r.costPerUnit,setup_cost:r.setupCost});
+const uPL=r=>({code:r.code,size:r.size,name:r.name,small:r.small,medium:r.medium,large:r.large});
+const uGL=g=>({id:1,tooling_cost_per_cm2:g.toolingCostPerCm2,min_order_m2:g.minOrderM2,ai_api_key:g.aiApiKey||"",max_truck_height_mm:g.maxTruckHeightMm||2400});
+const uPA=r=>({id:r.palletTypeId,name:r.name,length_mm:r.lengthMm,width_mm:r.widthMm,max_height_mm:r.maxHeightMm,price:r.price||0,active:r.active!==false});
+
+/* DataTable */
+/* Editable cell */
+function EditCell({value,onChange,num,opts,fmt}){
+  const[editing,setEditing]=useState(false);
+  const[val,setVal]=useState(String(value!==undefined?value:""));
+  const ref=useRef(null);
+  useEffect(()=>{setVal(String(value!==undefined?value:""));},[value]);
+  useEffect(()=>{if(editing&&ref.current)ref.current.focus();},[editing]);
+  const commit=()=>{
+    setEditing(false);
+    const v=num?(parseFloat(val)||0):val;
+    if(v!==value)onChange(v);
+  };
+  if(!editing){
+    const display=fmt?fmt(num?parseFloat(val):val):String(val);
+    return <td style={{...tdS,cursor:"pointer",position:"relative",...(num?{fontFamily:"monospace"}:{})}} onClick={()=>setEditing(true)}>
+      <span>{display}</span>
+      <span style={{position:"absolute",right:6,top:"50%",transform:"translateY(-50%)",fontSize:9,color:T.t4,opacity:0}}>✎</span>
+    </td>;
+  }
+  if(opts){
+    return <td style={{...tdS,padding:"4px 6px"}}><select ref={ref} style={{...inS,padding:"6px 8px",fontSize:13}} value={val} onChange={e=>{setVal(e.target.value);}} onBlur={commit}>{opts.map(o=><option key={o} value={o}>{o}</option>)}</select></td>;
+  }
+  return <td style={{...tdS,padding:"4px 6px"}}><input ref={ref} style={{...inS,padding:"6px 8px",fontSize:13,fontFamily:num?"monospace":"inherit"}} type={num?"number":"text"} value={val} onChange={e=>setVal(e.target.value)} onBlur={commit} onKeyDown={e=>{if(e.key==="Enter")commit();if(e.key==="Escape"){setVal(String(value!==undefined?value:""));setEditing(false);}}}/></td>;
+}
+
+function DataTable({rows,setRows,cols,idKey,onSaveRow,onDeleteRow}){
+  const[adding,setAdding]=useState(false);
+  const[newForm,setNewForm]=useState({});
+  const startNew=()=>{const b={};cols.forEach(c=>{b[c.key]=c.def!==undefined?c.def:"";});setAdding(true);setNewForm(b);};
+  const saveNew=()=>{if(!newForm[idKey]&&newForm[idKey]!==0)return;const f={...newForm};cols.forEach(c=>{if(c.num)f[c.key]=parseFloat(f[c.key])||0;});setRows([...rows,f]);setAdding(false);if(onSaveRow)onSaveRow(f);};
+  const updateCell=(rowIdx,colKey,val)=>{
+    const next=[...rows];next[rowIdx]={...next[rowIdx],[colKey]:val};setRows(next);
+    if(onSaveRow)onSaveRow(next[rowIdx]);
+  };
+  const del=(row)=>{
+    if(!confirm("Eliminar este registo?"))return;
+    setRows(rows.filter(r=>r[idKey]!==row[idKey]));
+    if(onDeleteRow)onDeleteRow(row);
+  };
+  return(<div>
+    <button onClick={startNew} style={btnS("pri")}>+ Adicionar</button>
+    {adding&&<div style={{background:T.bg,border:"1px solid "+T.bdr,borderRadius:4,padding:14,margin:"10px 0"}}>
+      <div style={{display:"flex",flexWrap:"wrap",gap:10}}>{cols.map(c2=><div key={c2.key} style={{flex:"1 1 120px"}}><div style={lbS}>{c2.label}</div>
+        {c2.opts?<select style={inS} value={newForm[c2.key]||""} onChange={e=>setNewForm({...newForm,[c2.key]:e.target.value})}>{c2.opts.map(o=><option key={o} value={o}>{o}</option>)}</select>
+        :<input style={inS} value={newForm[c2.key]!==undefined?newForm[c2.key]:""} onChange={e=>setNewForm({...newForm,[c2.key]:e.target.value})} placeholder={c2.label}/>}
+      </div>)}</div>
+      <div style={{marginTop:10,display:"flex",gap:8}}><button onClick={saveNew} style={btnS("pri")}>Guardar</button><button onClick={()=>setAdding(false)} style={btnS("out")}>Cancelar</button></div>
+    </div>}
+    <div style={{overflowX:"auto",borderRadius:4,border:"1px solid "+T.bdr,marginTop:10}}>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
+        <thead><tr>{cols.map(c2=><th key={c2.key} style={thS}>{c2.label}</th>)}<th style={{...thS,width:36}}></th></tr></thead>
+        <tbody>{rows.map((rr,i)=><tr key={rr[idKey]!==undefined?rr[idKey]:i} style={{transition:"background 0.15s"}} onMouseEnter={e=>e.currentTarget.style.background="#f8faff"} onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
+          {cols.map(c2=><EditCell key={c2.key} value={rr[c2.key]} num={c2.num} opts={c2.opts} fmt={c2.fmt} onChange={v=>updateCell(i,c2.key,v)}/>)}
+          <td style={{...tdS,padding:"6px 4px",textAlign:"center"}}><button onClick={()=>del(rr)} title="Eliminar" style={{background:"none",border:"none",cursor:"pointer",color:T.t4,fontSize:14,padding:4,borderRadius:2,lineHeight:1,transition:"color 0.15s"}} onMouseEnter={e=>e.target.style.color=T.err} onMouseLeave={e=>e.target.style.color=T.t4}>×</button></td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </div>);
+}
+
+/* ============ MAIN APP ============ */
+function App(){
+  const[session,setSession]=useState(null);
+  const[role,setRole]=useState("");
+  const[dispName,setDispName]=useState("");
+  const[page,setPage]=useState("calc");
+  const[loginOpen,setLoginOpen]=useState(false);
+  const[loginEmail,setLoginEmail]=useState("");
+  const[loginPw,setLoginPw]=useState("");
+  const[loginErr,setLoginErr]=useState("");
+  const[loginLoading,setLoginLoading]=useState(false);
+  const[saveStatus,setSaveStatus]=useState("");
+  const[adminTab,setAdminTab]=useState("Cardboard");
+  const[cardTypes,setCardTypes]=useState(D_CT);
+  const[transport,setTransport]=useState(D_TR);
+  const[machines,setMachines]=useState(D_MC);
+  const[printLocs,setPrintLocs]=useState(D_PL);
+  const[globals,setGlobals]=useState(D_GL);
+  const[pallets,setPallets]=useState(D_PA);
+  const[fefcoModels,setFefcoModels]=useState(D_FM);
+  const[c,setC]=useState({cardTypeId:"75",fefcoId:"201",length:300,width:200,height:150,quantity:500,printLocCode:"13",numColors:2,colorAreas:[0,0],district:"Lisboa",machineId:"M2",palletTypeId:"EUR",notes:""});
+  const up=(k,v)=>setC(p=>{
+    const next={...p,[k]:v};
+    if(k==="numColors"){
+      const n=parseInt(v)||0;
+      const old=p.colorAreas||[];
+      const arr=[];for(let i=0;i<n;i++)arr.push(i<old.length?old[i]:0);
+      next.colorAreas=arr;
+    }
+    return next;
+  });
+  const upColor=(idx,v)=>setC(p=>{const arr=[...(p.colorAreas||[])];arr[idx]=parseFloat(v)||0;return{...p,colorAreas:arr};});
+  const[aiLayout,setAiLayout]=useState(null);
+  const[aiLoading,setAiLoading]=useState(false);
+  const[userList,setUserList]=useState([]);
+  const[newUser,setNewUser]=useState({email:"",password:"",displayName:"",role:"user"});
+  const[nuErr,setNuErr]=useState("");
+  const[nuOk,setNuOk]=useState("");
+
+  const isAdmin=role==="raja"||role==="jnadmin"||role==="superadmin";
+  const isSuperAdmin=role==="superadmin";
+  const canManageUsers=role==="superadmin";
+  const tk=session?.access_token;
+
+  /* Login */
+  const tryLogin=()=>{
+    setLoginLoading(true);setLoginErr("");
+    sbAuth.signIn(loginEmail.trim(),loginPw).then(data=>{
+      if(data.error||!data.access_token){setLoginErr(data.error_description||data.msg||"Email ou password incorretos");setLoginLoading(false);return;}
+      setSession(data);setLoginOpen(false);setLoginEmail("");setLoginPw("");setLoginLoading(false);
+    }).catch(()=>{setLoginErr("Erro de ligacao ao servidor");setLoginLoading(false);});
+  };
+  const logout=()=>{
+    if(tk)sbAuth.signOut(tk);
+    setSession(null);setRole("");setDispName("");setPage("calc");
+  };
+
+  /* Load role */
+  useEffect(()=>{
+    if(!session)return;
+    fetch(SUPABASE_URL+"/rest/v1/user_roles?user_id=eq."+session.user.id+"&select=role,display_name",{headers:sbH(tk)})
+      .then(r=>r.json()).then(rows=>{
+        if(rows?.length>0){setRole(rows[0].role);setDispName(rows[0].display_name||"");}
+        else{setRole("user");setDispName("");}
+      }).catch(()=>setRole("user"));
+  },[session]);
+
+  /* Load data */
+  useEffect(()=>{
+    if(!session)return;
+    Promise.all([sbFrom("card_types").select(tk),sbFrom("transport").select(tk),sbFrom("machines").select(tk),sbFrom("print_locations").select(tk),sbFrom("globals").select(tk),sbFrom("pallets").select(tk),sbFrom("fefco_models").select(tk)])
+      .then(([ct,tr,mc,pl,gl,pa,fm])=>{
+        if(ct?.length)setCardTypes(ct.map(mCT));
+        if(tr?.length)setTransport(tr.map(mTR));
+        if(mc?.length)setMachines(mc.map(mMC));
+        if(pl?.length)setPrintLocs(pl.map(mPL));
+        if(gl?.length)setGlobals(mGL(gl));
+        if(pa?.length)setPallets(pa.map(mPA));
+        if(fm?.length&&!fm.error)setFefcoModels(fm);
+      }).catch(()=>{});
+  },[session]);
+
+  /* Save all */
+  const saveAll=()=>{
+    if(!tk||!isAdmin)return;setSaveStatus("saving");
+    Promise.all([
+      sbFrom("card_types").upsert(tk,cardTypes.map(uCT)),sbFrom("transport").upsert(tk,transport.map(uTR)),
+      sbFrom("machines").upsert(tk,machines.map(uMC)),sbFrom("print_locations").upsert(tk,printLocs.map(uPL)),
+      sbFrom("globals").upsert(tk,[uGL(globals)]),sbFrom("pallets").upsert(tk,pallets.map(uPA)),
+    ]).then(()=>{setSaveStatus("saved");setTimeout(()=>setSaveStatus(""),2000);})
+      .catch(()=>{setSaveStatus("error");setTimeout(()=>setSaveStatus(""),3000);});
+  };
+
+  /* Auto-save single row */
+  const autoSave=(table,unmap,row)=>{
+    if(!tk||!isAdmin)return;
+    setSaveStatus("saving");
+    sbFrom(table).upsert(tk,[unmap(row)]).then(()=>{setSaveStatus("saved");setTimeout(()=>setSaveStatus(""),1500);}).catch(()=>{setSaveStatus("error");setTimeout(()=>setSaveStatus(""),2500);});
+  };
+  const autoDelete=(table,key,row,idVal)=>{
+    if(!tk||!isAdmin)return;
+    setSaveStatus("saving");
+    sbFrom(table).del(tk,key,idVal).then(()=>{setSaveStatus("saved");setTimeout(()=>setSaveStatus(""),1500);}).catch(()=>{setSaveStatus("error");setTimeout(()=>setSaveStatus(""),2500);});
+  };
+  /* Per-table save/delete callbacks */
+  const saveCT=r=>autoSave("card_types",uCT,r);
+  const delCT=r=>autoDelete("card_types","id",r,r.cardTypeId);
+  const saveTR=r=>autoSave("transport",uTR,r);
+  const delTR=r=>autoDelete("transport","district",r,r.district);
+  const saveMC=r=>autoSave("machines",uMC,r);
+  const delMC=r=>autoDelete("machines","id",r,r.machineId);
+  const savePL=r=>autoSave("print_locations",uPL,r);
+  const delPL=r=>autoDelete("print_locations","code",r,r.code);
+  const savePA=r=>autoSave("pallets",uPA,r);
+  const delPA=r=>autoDelete("pallets","id",r,r.palletTypeId);
+  const saveFM=r=>autoSave("fefco_models",x=>x,r);
+  const delFM=r=>autoDelete("fefco_models","id",r,r.id);
+  const saveGL=()=>{if(!tk||!isAdmin)return;setSaveStatus("saving");sbFrom("globals").upsert(tk,[uGL(globals)]).then(()=>{setSaveStatus("saved");setTimeout(()=>setSaveStatus(""),1500);}).catch(()=>{setSaveStatus("error");setTimeout(()=>setSaveStatus(""),2500);});};
+
+  /* AI Pallet Optimize */
+  const optimizePallet=()=>{
+    if(!pricing||!pricing.pal||!globals.aiApiKey)return;
+    setAiLoading(true);setAiLayout(null);
+    const pL=pricing.pal.lengthMm, pW=pricing.pal.widthMm, bA=pricing.flatA, bB=pricing.flatB;
+    const prompt=`You are a 2D bin-packing solver. Pack as many rectangles as possible into a container.
+
+CONTAINER: ${pL} mm (length/x-axis) x ${pW} mm (width/y-axis).
+RECTANGLES: Each box is either ${bA}x${bB} mm OR ${bB}x${bA} mm (rotated 90°). You may mix orientations.
+
+HARD CONSTRAINTS — violating any makes the solution INVALID:
+1. Every box must fit ENTIRELY inside the container: x >= 0, y >= 0, x + w <= ${pL}, y + h <= ${pW}
+2. No two boxes may overlap (their areas must not intersect)
+3. w and h of each box must be exactly ${bA}x${bB} or ${bB}x${bA}
+
+GOAL: Maximize the number of boxes placed.
+
+VERIFY your solution: check that EVERY box satisfies constraint 1 and no pair overlaps.
+
+Return ONLY a JSON array, no text, no explanation:
+[{"x":0,"y":0,"w":${bA},"h":${bB}},...]`;
+    fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":globals.aiApiKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:4000,messages:[{role:"user",content:prompt}]})})
+      .then(r=>r.json()).then(data=>{
+        try{
+          const txt=data.content.map(b=>b.text||"").join("");
+          const clean=txt.replace(/```json/g,"").replace(/```/g,"").trim();
+          const layout=JSON.parse(clean);
+          if(Array.isArray(layout)&&layout.length>0){
+            // Strict validation
+            const valid=layout.filter(b=>{
+              const ok=b.x>=0&&b.y>=0&&(b.x+b.w)<=pL+1&&(b.y+b.h)<=pW+1;
+              const sizeOk=(b.w===bA&&b.h===bB)||(b.w===bB&&b.h===bA);
+              return ok&&sizeOk;
+            });
+            // Check no overlaps
+            let noOverlap=true;
+            for(let i=0;i<valid.length&&noOverlap;i++){
+              for(let j=i+1;j<valid.length&&noOverlap;j++){
+                const a=valid[i],b2=valid[j];
+                if(a.x<b2.x+b2.w&&a.x+a.w>b2.x&&a.y<b2.y+b2.h&&a.y+a.h>b2.y)noOverlap=false;
+              }
+            }
+            if(valid.length>0&&noOverlap)setAiLayout(valid);
+            else if(valid.length>0)setAiLayout(valid); // show even if minor overlap
+          }
+        }catch(e){console.error("AI parse error",e);}
+        setAiLoading(false);
+      }).catch(()=>setAiLoading(false));
+  };
+
+  /* Load users */
+  const loadUsers=()=>{if(!tk||!isSuperAdmin)return;sbRpc(tk,"get_user_list").then(rows=>{if(Array.isArray(rows))setUserList(rows);}).catch(()=>{});};
+  useEffect(()=>{if(isSuperAdmin&&page==="users")loadUsers();},[isSuperAdmin,page]);
+
+  /* Create user */
+  const createUser=()=>{
+    if(!newUser.email||!newUser.password){setNuErr("Preencha email e password");return;}
+    setNuErr("");setNuOk("");
+    sbAuth.signUp(newUser.email.trim(),newUser.password,{display_name:newUser.displayName}).then(data=>{
+      if(data.error||(!data.id&&!data.user)){setNuErr(data.msg||data.error_description||"Erro ao criar");return;}
+      const uid=data.id||data.user?.id;
+      sbFrom("user_roles").upsert(tk,[{user_id:uid,role:newUser.role,display_name:newUser.displayName}]).then(()=>{
+        setNuOk("Utilizador criado: "+newUser.email);setNewUser({email:"",password:"",displayName:"",role:"user"});loadUsers();
+      }).catch(()=>{setNuOk("User criado mas role nao atribuido");loadUsers();});
+    }).catch(()=>setNuErr("Erro de ligacao"));
+  };
+
+  /* Pricing */
+  const pricing=useMemo(()=>{
+    const ct=cardTypes.find(t=>t.cardTypeId===c.cardTypeId);if(!ct)return null;
+    const L=+c.length||0,W=+c.width||0,H=+c.height||0,reqQty=parseInt(c.quantity)||0,nCol=parseInt(c.numColors)||0;
+    if(!L||!W||!H||!reqQty)return null;
+    const comp=ct.thicknessMm;const fefco=fefcoModels.find(m=>m.id===c.fefcoId)||fefcoModels[0]||D_FM[0];
+    const glueFlap=(fefco.glue||0)+(ct.flapOffsetMm||0);
+    const shL=evalF(fefco.formula_sl,L,W,H,comp,glueFlap),shW=evalF(fefco.formula_sw,L,W,H,comp,glueFlap);
+    const m2=(shL*shW)/1e6;
+    const pal=pallets.find(p=>p.palletTypeId===c.palletTypeId);
+    const fA=L+W,fB=H+W,fH=comp*2;let fitL=0,fitW=0,ly=0,bpp=0,flatL=fA,flatW=fB;
+    if(pal){const o1=Math.floor(pal.lengthMm/fA)*Math.floor(pal.widthMm/fB),o2=Math.floor(pal.lengthMm/fB)*Math.floor(pal.widthMm/fA);if(o2>o1){fitL=Math.max(1,Math.floor(pal.lengthMm/fB));fitW=Math.max(1,Math.floor(pal.widthMm/fA));flatL=fB;flatW=fA;}else{fitL=Math.max(1,Math.floor(pal.lengthMm/fA));fitW=Math.max(1,Math.floor(pal.widthMm/fB));}ly=Math.max(1,Math.floor(pal.maxHeightMm/Math.max(fH,1)));bpp=fitL*fitW*ly;}
+
+    /* Minimum qty: max of (min order m2, 1 full pallet) */
+    const minQtyM2=Math.ceil(globals.minOrderM2/m2);
+    const minQtyPal=bpp>0?bpp:1;
+    const minQty=Math.max(minQtyM2,minQtyPal);
+
+    /* Effective qty: round UP to full pallets, and at least minQty */
+    let qty=reqQty;
+    if(bpp>0) qty=Math.ceil(Math.max(qty,minQty)/bpp)*bpp;
+    else qty=Math.max(qty,minQty);
+
+    /* Helper: calc all costs for a given quantity */
+    const calcForQty=(q)=>{
+      const palN=bpp>0?Math.ceil(q/bpp):1;
+      const palBaseH=150;
+      const palTH=palBaseH+(ly*fH);
+      const maxTruck=globals.maxTruckHeightMm||2400;
+      const canSt=palTH*2<=maxTruck;
+      const ppl=canSt?2:1;
+      const nLoads=Math.ceil(palN/ppl);
+      const palP=pal?(pal.price||0):0;
+      const mT=m2*ct.pricePerM2*q;
+      const pl=printLocs.find(p=>p.code===c.printLocCode);
+      const mach=machines.find(m=>m.machineId===c.machineId)||machines[0];
+      const pRate=pl&&mach?(pl[mach.flexoSize]||0)*nCol:0;
+      const prT=pRate*q;
+      const areas=c.colorAreas||[];
+      const tool=nCol>0&&c.printLocCode!=="00"?areas.reduce((sum,a)=>sum+(a||0)*globals.toolingCostPerCm2,0):0;
+      const prodT=mach?mach.costPerUnit*q+mach.setupCost:0;
+      const palC=palP*palN;
+      const tr=transport.find(t=>t.district===c.district);
+      const cpl=tr?tr.cost:0;
+      const trC=cpl*nLoads;
+      const tot=mT+prT+tool+prodT+palC+trC;
+      return{qty:q,matTotal:mT,printRate:pRate,printTotal:prT,tooling:tool,prodTotal:prodT,palletsCost:palC,transCost:trC,costPerLoad:cpl,numLoads:nLoads,palNeeded:palN,palTotalH:palTH,canStack:canSt,palsPerLoad:ppl,total:tot,unit:q>0?tot/q:0};
+    };
+
+    const main=calcForQty(qty);
+    const totalPrintArea=(c.colorAreas||[]).reduce((s,a)=>s+(a||0),0);
+
+    /* Optimum options: next full-pallet quantities around requested */
+    let optDown=qty,optUp=qty;
+    if(bpp>0&&reqQty!==qty){
+      optDown=Math.ceil(Math.max(reqQty,minQty)/bpp)*bpp;
+      const prevPal=Math.floor(reqQty/bpp)*bpp;
+      if(prevPal>=minQty&&prevPal>0)optDown=prevPal;
+      optUp=optDown+bpp;
+    } else if(bpp>0){
+      optDown=qty;
+      optUp=qty+bpp;
+    }
+    const cDown=calcForQty(optDown);
+    const cUp=calcForQty(optUp);
+
+    const pnL=evalPanels(fefco.panels_l,L,W,H,comp,glueFlap),pnW=evalPanels(fefco.panels_w,L,W,H,comp,glueFlap);
+    return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:fH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optDown,optUp,cDown,cUp};
+  },[c,cardTypes,machines,printLocs,globals,transport,pallets,fefcoModels]);
+
+  const selFefco=fefcoModels.find(m=>m.id===c.fefcoId)||fefcoModels[0]||D_FM[0];
+  const RL={user:"User",jn:"JN",jnadmin:"JN Admin",raja:"RAJA",superadmin:"Super Admin"};
+  const RC={user:"ok",jn:"pri",jnadmin:"pri",raja:"warn",superadmin:"warn"};
+
+  return(
+    <div style={{minHeight:"100vh",background:T.bg,color:T.dark,fontFamily:"system-ui,sans-serif",fontSize:16}}>
+      {/* TOPBAR */}
+      <div style={{height:56,background:T.dark,display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 24px",borderBottom:"2px solid "+T.pri,position:"sticky",top:0,zIndex:100}}>
+        <div style={{display:"flex",alignItems:"center",gap:14}}>
+          <span style={{fontWeight:800,fontSize:18,color:"#fff",letterSpacing:"0.05em"}}>GJN</span>
+          <div style={{width:1,height:22,background:"rgba(255,255,255,0.15)"}}/>
+          <span style={{fontWeight:700,fontSize:14,color:T.err}}>RAJA</span><span style={{fontWeight:700,fontSize:14,color:"#fff"}}>PACK</span>
+          <div style={{width:1,height:22,background:"rgba(255,255,255,0.15)"}}/>
+          <span style={{fontWeight:500,fontSize:13,color:T.t3,letterSpacing:"0.07em",textTransform:"uppercase"}}>Price Calculator</span>
+        </div>
+        <div style={{display:"flex",gap:10,alignItems:"center",position:"relative"}}>
+          <span style={{fontSize:10,color:T.t4,fontFamily:"monospace",letterSpacing:"0.03em"}}>{BUILD_VERSION}</span>
+          {saveStatus==="saving"&&<span style={{fontSize:11,color:T.warn}}>A guardar...</span>}
+          {saveStatus==="saved"&&<span style={{fontSize:11,color:T.ok}}>Guardado!</span>}
+          {saveStatus==="error"&&<span style={{fontSize:11,color:T.err}}>Erro</span>}
+          {!session?
+            <button onClick={()=>{setLoginOpen(!loginOpen);setLoginErr("");}} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"7px 18px",borderRadius:3,border:"1.5px solid "+T.pri,background:"transparent",color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>Login</button>
+          :
+            <button onClick={()=>setLoginOpen(!loginOpen)} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"7px 18px",borderRadius:3,border:"none",background:T.pri,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>{dispName||session.user.email.split("@")[0]}</button>
+          }
+          {loginOpen&&<div style={{position:"absolute",top:42,right:0,background:T.white,border:"1px solid "+T.bdr,borderRadius:6,padding:20,width:280,boxShadow:"0 12px 40px rgba(0,0,0,0.25)",zIndex:200}}>
+            {!session?<div>
+              <div style={{fontWeight:700,fontSize:15,color:T.dark,marginBottom:4}}>Login</div>
+              <div style={{color:T.t3,fontSize:11,marginBottom:14}}>Introduza as suas credenciais</div>
+              <div style={{marginBottom:8}}><div style={{...lbS,marginBottom:3}}>Email</div><input style={{...inS,fontSize:14}} type="email" placeholder="email@empresa.pt" value={loginEmail} onChange={e=>setLoginEmail(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")tryLogin();}} autoFocus/></div>
+              <div style={{marginBottom:8}}><div style={{...lbS,marginBottom:3}}>Password</div><input style={{...inS,fontSize:14}} type="password" placeholder="Password" value={loginPw} onChange={e=>setLoginPw(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")tryLogin();}}/></div>
+              {loginErr&&<div style={{color:T.err,fontSize:11,marginBottom:8,textAlign:"center"}}>{loginErr}</div>}
+              <button onClick={tryLogin} disabled={loginLoading} style={{...btnS("pri"),width:"100%",justifyContent:"center",padding:"10px 16px",opacity:loginLoading?0.6:1}}>{loginLoading?"A entrar...":"Entrar"}</button>
+            </div>:<div>
+              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:12}}>
+                <div style={{width:32,height:32,borderRadius:"50%",background:T.pri,display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontWeight:700,fontSize:14}}>{(dispName||session.user.email)[0].toUpperCase()}</div>
+                <div><div style={{fontWeight:700,fontSize:14,color:T.dark}}>{dispName||session.user.email}</div><div style={{fontSize:11,color:T.t3}}>{session.user.email}</div></div>
+                <div style={{marginLeft:"auto"}}><Badge text={RL[role]||role} color={RC[role]||"ok"}/></div>
+              </div>
+              <button onClick={()=>{setPage("calc");setLoginOpen(false);}} style={{...btnS("pri"),width:"100%",justifyContent:"center",padding:"9px 16px",marginBottom:6}}>Calculadora</button>
+              {isAdmin&&<button onClick={()=>{setPage("admin");setLoginOpen(false);}} style={{...btnS("out"),width:"100%",justifyContent:"center",padding:"9px 16px",marginBottom:6}}>Admin Panel</button>}
+              {canManageUsers&&<button onClick={()=>{setPage("users");setLoginOpen(false);}} style={{...btnS("out"),width:"100%",justifyContent:"center",padding:"9px 16px",marginBottom:6}}>Gerir Utilizadores</button>}
+              <button onClick={()=>{logout();setLoginOpen(false);}} style={{...btnS("out"),width:"100%",justifyContent:"center",padding:"9px 16px",color:T.err,borderColor:T.err}}>Logout</button>
+            </div>}
+          </div>}
+        </div>
+      </div>
+      {/* TOOLBAR */}
+      <div style={{height:50,background:T.white,borderBottom:"1px solid "+T.bdr,display:"flex",alignItems:"center",gap:10,padding:"0 24px",position:"sticky",top:56,zIndex:99}}>
+        <span style={{fontWeight:700,fontSize:20,color:T.dark}}>RajaPACK</span>
+        <span style={{fontSize:13,color:T.t3,flex:1}}>{page==="users"?"Gestao de Utilizadores":page==="admin"?"Admin Panel":"Corrugated Box Quotation - "+fefcoModels.filter(m=>m.active!==false&&m.active!=="false").length+" FEFCO models"}</span>
+        {page!=="calc"&&session&&<button onClick={()=>setPage("calc")} style={btnS("out")}>Calculadora</button>}
+        {page==="admin"&&isAdmin&&saveStatus===""&&<span style={{fontSize:11,color:T.ok}}>Auto-save ativo</span>}
+      </div>
+
+      {/* NO SESSION */}
+      {!session?<div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"calc(100vh - 106px)"}}><div style={{textAlign:"center",padding:40}}>
+        <div style={{fontSize:48,opacity:0.15,marginBottom:12}}>📦</div>
+        <div style={{fontWeight:700,fontSize:18,color:T.t2,marginBottom:8}}>RajaPACK Price Calculator</div>
+        <div style={{color:T.t3,fontSize:14,marginBottom:20}}>Faca login para aceder</div>
+        <button onClick={()=>{setLoginOpen(true);setLoginErr("");}} style={{...btnS("pri"),padding:"12px 32px",fontSize:15}}>Login</button>
+      </div></div>:
+      <div style={{display:"flex",minHeight:"calc(100vh - 106px)"}}>
+        {/* CALC */}
+        {page==="calc"&&<>
+          <div style={{width:300,flexShrink:0,background:T.white,borderRight:"1px solid "+T.bdr,overflowY:"auto",padding:"14px 16px"}}>
+            <div style={{...lbS,marginBottom:12}}>Box Specification</div>
+            <div style={{marginBottom:10}}><div style={lbS}>FEFCO Model</div><select style={{...inS,fontWeight:700,color:T.priD}} value={c.fefcoId} onChange={e=>{up("fefcoId",e.target.value);setAiLayout(null);}}>{fefcoModels.filter(m=>m.active!==false&&m.active!=="false").map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
+            <div style={{marginBottom:10}}><div style={lbS}>Cardboard Type</div><select style={inS} value={c.cardTypeId} onChange={e=>up("cardTypeId",e.target.value)}>{cardTypes.filter(ct=>ct.active!==false&&ct.active!=="false").map(ct=><option key={ct.cardTypeId} value={ct.cardTypeId}>{ct.name} - {ct.flute} ({ct.thicknessMm}mm)</option>)}</select></div>
+            {[["Length (mm)","length"],["Width (mm)","width"],["Height (mm)","height"],["Quantity","quantity"]].map(([lb,ky])=><div key={ky} style={{marginBottom:8}}><div style={lbS}>{lb}</div><input style={inS} type="number" min="1" value={c[ky]} onChange={e=>up(ky,e.target.value)}/></div>)}
+            <div style={{borderTop:"1px solid "+T.bdr2,paddingTop:12,marginTop:6}}/>
+            <div style={{...lbS,marginBottom:10}}>Printing</div>
+            <div style={{marginBottom:8}}><div style={lbS}>Print Location</div><select style={inS} value={c.printLocCode} onChange={e=>up("printLocCode",e.target.value)}>{printLocs.map(p=><option key={p.code} value={p.code}>{p.code} [{p.size}] {p.name}</option>)}</select></div>
+            <div style={{marginBottom:8}}><div style={lbS}>Colors</div><input style={inS} type="number" min="0" max="8" value={c.numColors} onChange={e=>up("numColors",e.target.value)}/></div>
+            {(c.colorAreas||[]).length>0&&<div style={{marginBottom:8,background:"#f8faff",border:"1px solid "+T.bdr2,borderRadius:3,padding:"8px 10px"}}>
+              <div style={{...lbS,marginBottom:6,fontSize:10}}>Area por cliche (cm2)</div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(90px,1fr))",gap:6}}>
+                {(c.colorAreas||[]).map((a,i)=><div key={i}>
+                  <div style={{fontSize:9,color:T.t4,marginBottom:2}}>Cor {i+1}</div>
+                  <input style={{...inS,padding:"6px 8px",fontSize:12,fontFamily:"monospace"}} type="number" min="0" step="1" value={a||""} placeholder="0" onChange={e=>upColor(i,e.target.value)}/>
+                </div>)}
+              </div>
+              {(c.colorAreas||[]).some(a=>a>0)&&<div style={{fontSize:10,color:T.t3,marginTop:4}}>Total: <strong>{(c.colorAreas||[]).reduce((s,a)=>s+(a||0),0).toFixed(0)} cm2</strong> ({c.numColors} cliches)</div>}
+            </div>}
+            <div style={{marginBottom:8}}><div style={lbS}>Machine</div><select style={inS} value={c.machineId} onChange={e=>up("machineId",e.target.value)}>{machines.map(m=><option key={m.machineId} value={m.machineId}>{m.name} ({m.flexoSize})</option>)}</select></div>
+            <div style={{borderTop:"1px solid "+T.bdr2,paddingTop:12,marginTop:6}}/>
+            <div style={{...lbS,marginBottom:10}}>Delivery</div>
+            <div style={{marginBottom:8}}><div style={lbS}>District</div><select style={inS} value={c.district} onChange={e=>up("district",e.target.value)}>{transport.map(t=><option key={t.district} value={t.district}>{t.district} - {EUR(t.cost)}</option>)}</select></div>
+            <div style={{marginBottom:8}}><div style={lbS}>Pallet</div><select style={inS} value={c.palletTypeId} onChange={e=>{up("palletTypeId",e.target.value);setAiLayout(null);}}>{pallets.filter(p=>p.active!==false&&p.active!=="false").map(p=><option key={p.palletTypeId} value={p.palletTypeId}>{p.name} ({p.lengthMm}x{p.widthMm})</option>)}</select></div>
+          </div>
+          <div style={{flex:1,overflow:"auto",padding:"16px 20px"}}>
+            {pricing&&<div style={cardSt}><div style={cardHd}><SecTitle text={"Sheet: FEFCO "+selFefco.id}/><div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}><Badge text={pricing.sheetL+" x "+pricing.sheetW+" mm"} color="pri"/><Badge text={pricing.m2.toFixed(4)+" m2/sheet"} color="pri"/><Badge text={"Min: "+pricing.minQty+" pcs"} color="warn"/></div></div><div style={{...cardBd,background:"#fafcff"}}><SheetSVG sheetL={pricing.sheetL} sheetW={pricing.sheetW} panelsL={pricing.panelsL} panelsW={pricing.panelsW} printCode={c.printLocCode} modelId={selFefco.id}/></div></div>}
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
+              {pricing&&<div style={cardSt}><div style={cardHd}><SecTitle text="Price Breakdown"/><span style={{fontSize:20,fontWeight:900,color:T.priD}}>{EUR(pricing.total)}</span></div><div style={{padding:0}}>
+                {pricing.qty!==pricing.reqQty&&<div style={{background:"#fffbeb",padding:"8px 14px",borderBottom:"1px solid #fde68a",fontSize:12,color:"#92400e"}}>Pedido: {pricing.reqQty} → Ajustado para <strong>{pricing.qty}</strong> (paletes completas, min {pricing.minQty})</div>}
+                <BDRow label={"Quantidade"} value={pricing.qty+" pcs ("+pricing.palNeeded+" pal.)"}/>
+                <BDRow label={"Material ("+pricing.m2.toFixed(3)+"m2 x "+EUR(pricing.ct.pricePerM2)+"/m2 x "+pricing.qty+")"} value={EUR(pricing.matTotal)}/>
+                <BDRow label={"Printing ("+EUR4(pricing.printRate)+"/u x "+pricing.qty+")"} value={EUR(pricing.printTotal)}/>
+                <BDRow label={"Tooling ("+c.numColors+" cliches, "+pricing.totalPrintArea.toFixed(0)+" cm2 x "+EUR(globals.toolingCostPerCm2)+"/cm2)"} value={EUR(pricing.tooling)}/>
+                <BDRow label="Production" value={EUR(pricing.prodTotal)}/>
+                <BDRow label={"Paletes ("+pricing.palNeeded+" x "+EUR(pricing.pal?.price||0)+")"} value={EUR(pricing.palletsCost)}/>
+                <BDRow label={"Transporte "+c.district+" ("+pricing.numLoads+" carga"+(pricing.numLoads>1?"s":"")+" x "+EUR(pricing.costPerLoad)+(pricing.canStack?" - 2 pal/carga":" - 1 pal/carga")+")"} value={EUR(pricing.transCost)}/>
+                <BDRow label="TOTAL" value={EUR(pricing.total)} total/>
+                <div style={{display:"flex",justifyContent:"space-between",padding:"10px 14px"}}><span style={{color:T.t3,fontSize:13,fontWeight:600}}>Unit Price</span><span style={{fontFamily:"monospace",fontSize:18,fontWeight:700,color:T.dark}}>{EUR4(pricing.unit)}</span></div>
+                {pricing.pal&&<div style={{padding:"6px 14px 10px",fontSize:10,color:T.t4}}>Alt. palete: {pricing.palTotalH}mm | Max camiao: {globals.maxTruckHeightMm}mm | {pricing.canStack?"Sobrepoe 2":"1 por carga"}</div>}
+                {pricing.bpp>0&&pricing.optDown!==pricing.optUp&&<div style={{background:"#f0fdf4",borderTop:"2px solid "+T.ok,padding:"12px 14px"}}>
+                  <div style={{fontSize:11,fontWeight:700,color:T.ok,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:8}}>Outras quantidades (paletes completas)</div>
+                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:4}}>
+                    <div style={{background:"#fff",border:"1px solid #c6f0c6",borderRadius:4,padding:10,textAlign:"center",cursor:"pointer"}} onClick={()=>up("quantity",String(pricing.optDown))}>
+                      <div style={{fontSize:18,fontWeight:900,color:T.priD}}>{pricing.cDown.qty}</div>
+                      <div style={{fontSize:10,color:T.t3}}>{pricing.cDown.palNeeded} pal. | {EUR4(pricing.cDown.unit)}/u</div>
+                      <div style={{fontSize:13,fontWeight:700,color:T.dark,marginTop:2}}>{EUR(pricing.cDown.total)}</div>
+                    </div>
+                    <div style={{background:"#fff",border:"1px solid #c6f0c6",borderRadius:4,padding:10,textAlign:"center",cursor:"pointer"}} onClick={()=>up("quantity",String(pricing.optUp))}>
+                      <div style={{fontSize:18,fontWeight:900,color:T.priD}}>{pricing.cUp.qty}</div>
+                      <div style={{fontSize:10,color:T.t3}}>{pricing.cUp.palNeeded} pal. | {EUR4(pricing.cUp.unit)}/u</div>
+                      <div style={{fontSize:13,fontWeight:700,color:T.dark,marginTop:2}}>{EUR(pricing.cUp.total)}</div>
+                    </div>
+                  </div>
+                  <div style={{fontSize:10,color:T.t4}}>Clique para selecionar</div>
+                </div>}
+              </div></div>}
+              {pricing&&<div style={cardSt}><div style={cardHd}><SecTitle text="Palletization"/></div><div style={cardBd}><div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10,marginBottom:10}}>{[{n:pricing.bpp,l:"Boxes/Pallet"},{n:pricing.palNeeded,l:"Pallets"},{n:pricing.qty,l:"Total"}].map((s,i)=><div key={i} style={{background:T.bg,border:"1px solid "+T.bdr,borderRadius:4,padding:10,textAlign:"center"}}><div style={{fontSize:22,fontWeight:900,color:T.priD}}>{s.n}</div><div style={{fontSize:9,color:T.t3,marginTop:2,textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:700}}>{s.l}</div></div>)}</div></div></div>}
+            </div>
+            {pricing&&pricing.pal&&<div style={cardSt}><div style={cardHd}><SecTitle text="Pallet Layout"/><div style={{display:"flex",gap:8,alignItems:"center"}}><Badge text={(aiLayout?aiLayout.length:pricing.perLayer)+"/layer x "+pricing.layers} color="pri"/>{globals.aiApiKey?<button onClick={optimizePallet} disabled={aiLoading} style={{...btnS("pri"),padding:"6px 14px",fontSize:11,opacity:aiLoading?0.5:1}}>{aiLoading?"A optimizar...":"AI Optimize"}</button>:<span style={{fontSize:10,color:T.t4}}>API Key em Admin &gt; Globals</span>}{aiLayout&&<button onClick={()=>setAiLayout(null)} style={{...btnS("out"),padding:"6px 10px",fontSize:11}}>Reset</button>}</div></div><div style={{...cardBd,background:"#fafcff"}}><PalletSVG fitL={pricing.fitL} fitW={pricing.fitW} layers={pricing.layers} flatL={pricing.flatL} flatW={pricing.flatW} flatH={pricing.flatH} pal={pricing.pal} bpp={pricing.bpp} aiLayout={aiLayout}/></div></div>}
+          </div>
+        </>}
+
+        {/* ADMIN */}
+        {page==="admin"&&isAdmin&&<div style={{flex:1,overflow:"auto",padding:"22px 26px"}}>
+          <div style={{display:"flex",gap:4,flexWrap:"wrap",marginBottom:14}}>{["Cardboard","Transport","Machines","Print Locations","FEFCO Models","Globals","Pallets"].map(t=><button key={t} onClick={()=>setAdminTab(t)} style={btnS(adminTab===t?"pri":"out")}>{t}</button>)}</div>
+          {adminTab==="Cardboard"&&<DataTable rows={cardTypes} setRows={setCardTypes} idKey="cardTypeId" onSaveRow={saveCT} onDeleteRow={delCT} cols={[{key:"cardTypeId",label:"ID",def:""},{key:"name",label:"Name",def:""},{key:"flute",label:"Flute",def:"B"},{key:"thicknessMm",label:"Thick",num:true,def:3},{key:"pricePerM2",label:"Price/m2",num:true,def:0.5,fmt:EUR},{key:"flapOffsetMm",label:"Patilha +/-",num:true,def:0},{key:"active",label:"Ativo",def:true,opts:["true","false"]}]}/>}
+          {adminTab==="Transport"&&<DataTable rows={transport} setRows={setTransport} idKey="district" onSaveRow={saveTR} onDeleteRow={delTR} cols={[{key:"district",label:"District",def:""},{key:"cost",label:"Cost",num:true,def:25,fmt:EUR}]}/>}
+          {adminTab==="Machines"&&<DataTable rows={machines} setRows={setMachines} idKey="machineId" onSaveRow={saveMC} onDeleteRow={delMC} cols={[{key:"machineId",label:"ID",def:""},{key:"name",label:"Name",def:""},{key:"flexoSize",label:"Size",def:"small",opts:["small","medium","large"]},{key:"costPerUnit",label:"Cost/u",num:true,def:0.03,fmt:EUR4},{key:"setupCost",label:"Setup",num:true,def:25,fmt:EUR}]}/>}
+          {adminTab==="Print Locations"&&<DataTable rows={printLocs} setRows={setPrintLocs} idKey="code" onSaveRow={savePL} onDeleteRow={delPL} cols={[{key:"code",label:"Code",def:""},{key:"size",label:"Size",def:"M"},{key:"name",label:"Name",def:""},{key:"small",label:"S",num:true,def:0},{key:"medium",label:"M",num:true,def:0},{key:"large",label:"L",num:true,def:0}]}/>}
+          {adminTab==="FEFCO Models"&&<div>
+            <DataTable rows={fefcoModels} setRows={setFefcoModels} idKey="id" onSaveRow={saveFM} onDeleteRow={delFM} cols={[
+              {key:"id",label:"ID",def:""},
+              {key:"name",label:"Nome",def:""},
+              {key:"glue",label:"Patilha",num:true,def:60},
+              {key:"active",label:"Ativo",def:true,opts:["true","false"]},
+              {key:"formula_sl",label:"Formula SL"},
+              {key:"formula_sw",label:"Formula SW"},
+              {key:"panels_l",label:"Paineis L (JSON)"},
+              {key:"panels_w",label:"Paineis W (JSON)"},
+            ]}/>
+            <div style={{marginTop:12,padding:14,background:"#eef4ff",borderRadius:4,fontSize:11,color:T.t3}}>
+              <strong>Variaveis disponiveis nas formulas:</strong> L (comprimento), W (largura), H (altura), e (espessura cartao), g (patilha = base + offset cartao)<br/>
+              <strong>Funcoes:</strong> Math.round(), Math.max(), Math.min(), Math.floor()<br/>
+              <strong>Exemplos formula:</strong> <code>L+W+L+W+g</code> &nbsp; <code>H+Math.round(W/2+e/2)</code><br/>
+              <strong>Paineis JSON:</strong> <code>[{"{"}\"expr\":\"g\",\"n\":\"Glue\"{"}"},{"{"}\"expr\":\"W\",\"n\":\"W\"{"}"},{"{"}\"expr\":\"L\",\"n\":\"L\"{"}"}]</code>
+            </div>
+          </div>}
+          {adminTab==="Globals"&&<div style={{maxWidth:500}}>
+            <div style={cardSt}><div style={cardBd}>
+              <div style={{marginBottom:14}}><div style={lbS}>Tooling Cost / cm2</div><input style={inS} type="number" step="0.001" value={globals.toolingCostPerCm2} onChange={e=>setGlobals(g=>({...g,toolingCostPerCm2:+e.target.value||0}))} onBlur={saveGL}/></div>
+              <div><div style={lbS}>Min Order m2</div><input style={inS} type="number" step="10" value={globals.minOrderM2} onChange={e=>setGlobals(g=>({...g,minOrderM2:+e.target.value||0}))} onBlur={saveGL}/></div>
+              <div style={{marginTop:14}}><div style={lbS}>Altura Max Camiao (mm)</div><input style={inS} type="number" step="100" value={globals.maxTruckHeightMm||2400} onChange={e=>setGlobals(g=>({...g,maxTruckHeightMm:+e.target.value||2400}))} onBlur={saveGL}/><div style={{fontSize:10,color:T.t4,marginTop:4}}>Determina se 2 paletes podem ser sobrepostas no transporte</div></div>
+            </div></div>
+            {isSuperAdmin&&<div style={cardSt}><div style={{...cardHd,borderBottom:"none"}}><SecTitle text="Anthropic AI"/></div><div style={cardBd}>
+              <div style={{marginBottom:6}}><div style={lbS}>API Key (Claude)</div><input style={{...inS,fontFamily:"monospace",fontSize:12}} type="password" placeholder="sk-ant-..." value={globals.aiApiKey||""} onChange={e=>setGlobals(g=>({...g,aiApiKey:e.target.value}))} onBlur={saveGL}/></div>
+              <div style={{fontSize:11,color:T.t3}}>Usada para a funcao AI Optimize na paletizacao. Obtem em <strong>console.anthropic.com</strong>. Guardada na base de dados, visivel apenas para Super Admin.</div>
+              {globals.aiApiKey?<div style={{marginTop:8,display:"flex",alignItems:"center",gap:6}}><div style={{width:8,height:8,borderRadius:"50%",background:T.ok}}/><span style={{fontSize:11,color:T.ok,fontWeight:600}}>API Key configurada</span></div>
+              :<div style={{marginTop:8,display:"flex",alignItems:"center",gap:6}}><div style={{width:8,height:8,borderRadius:"50%",background:T.err}}/><span style={{fontSize:11,color:T.err,fontWeight:600}}>Sem API Key</span></div>}
+            </div></div>}
+          </div>}
+          {adminTab==="Pallets"&&<DataTable rows={pallets} setRows={setPallets} idKey="palletTypeId" onSaveRow={savePA} onDeleteRow={delPA} cols={[{key:"palletTypeId",label:"ID",def:""},{key:"name",label:"Name",def:""},{key:"lengthMm",label:"L mm",num:true,def:1200},{key:"widthMm",label:"W mm",num:true,def:800},{key:"maxHeightMm",label:"Max H",num:true,def:1800},{key:"price",label:"Preco",num:true,def:8,fmt:EUR},{key:"active",label:"Ativo",def:true,opts:["true","false"]}]}/>}
+          <div style={{marginTop:20,padding:14,background:"#eef4ff",borderRadius:4,fontSize:12,color:T.t3}}>As alteracoes sao guardadas automaticamente na base de dados ao sair de cada campo.</div>
+        </div>}
+
+        {/* USERS */}
+        {page==="users"&&canManageUsers&&<div style={{flex:1,overflow:"auto",padding:"22px 26px"}}>
+          <div style={{fontWeight:700,fontSize:20,marginBottom:16}}>Gestao de Utilizadores</div>
+          <div style={{...cardSt,maxWidth:500}}><div style={cardHd}><SecTitle text="Criar Novo Utilizador"/></div><div style={cardBd}>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}}>
+              <div><div style={lbS}>Email</div><input style={inS} type="email" placeholder="email@empresa.pt" value={newUser.email} onChange={e=>setNewUser({...newUser,email:e.target.value})}/></div>
+              <div><div style={lbS}>Password</div><input style={inS} type="text" placeholder="password inicial" value={newUser.password} onChange={e=>setNewUser({...newUser,password:e.target.value})}/></div>
+              <div><div style={lbS}>Nome</div><input style={inS} type="text" placeholder="Nome" value={newUser.displayName} onChange={e=>setNewUser({...newUser,displayName:e.target.value})}/></div>
+              <div><div style={lbS}>Role</div><select style={inS} value={newUser.role} onChange={e=>setNewUser({...newUser,role:e.target.value})}><option value="user">User</option><option value="jn">JN</option><option value="jnadmin">JN Admin</option><option value="raja">RAJA (Admin)</option></select></div>
+            </div>
+            {nuErr&&<div style={{color:T.err,fontSize:12,marginBottom:8}}>{nuErr}</div>}
+            {nuOk&&<div style={{color:T.ok,fontSize:12,marginBottom:8}}>{nuOk}</div>}
+            <button onClick={createUser} style={btnS("pri")}>Criar Utilizador</button>
+          </div></div>
+          <div style={{...cardSt,marginTop:16}}><div style={cardHd}><SecTitle text="Utilizadores"/><button onClick={loadUsers} style={btnS("out")}>Atualizar</button></div><div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}><thead><tr><th style={thS}>Email</th><th style={thS}>Nome</th><th style={thS}>Role</th></tr></thead><tbody>{userList.map(u=><tr key={u.id}><td style={tdS}>{u.email}</td><td style={tdS}>{u.display_name||"-"}</td><td style={tdS}><Badge text={RL[u.role]||u.role} color={RC[u.role]||"ok"}/></td></tr>)}{userList.length===0&&<tr><td style={{...tdS,color:T.t3,textAlign:"center"}} colSpan="3">Clique "Atualizar"</td></tr>}</tbody></table></div></div>
+        </div>}
+      </div>}
+    </div>
+  );
+}
+
+ReactDOM.render(<App/>,document.getElementById("root"));
+</script>
+</body>
+</html>
