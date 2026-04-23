@@ -417,7 +417,7 @@ Return ONLY a JSON array, no text, no explanation:
     const ct=cardTypes.find(t=>t.cardTypeId===c.cardTypeId);if(!ct)return null;
     const L=+c.length||0,W=+c.width||0,H=+c.height||0,reqQty=parseInt(c.quantity)||0,nCol=parseInt(c.numColors)||0;
     if(!L||!W||!H||!reqQty)return null;
-    const comp=ct.thicknessMm;const fefco=fefcoModels.find(m=>m.id===c.fefcoId)||fefcoModels[0]||D_FM[0];
+    const comp=ct.compensationMm;const fefco=fefcoModels.find(m=>m.id===c.fefcoId)||fefcoModels[0]||D_FM[0];
     const glueFlap=(fefco.glue||0)+(ct.flapOffsetMm||0);
     const shL=evalF(fefco.formula_sl,L,W,H,comp,glueFlap),shW=evalF(fefco.formula_sw,L,W,H,comp,glueFlap);
     const m2=(shL*shW)/1e6;
