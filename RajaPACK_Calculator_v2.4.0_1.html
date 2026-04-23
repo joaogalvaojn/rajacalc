@@ -690,12 +690,26 @@ Return ONLY a JSON array, no text, no explanation:
               {key:"formula_sw",label:"Formula SW"},
               {key:"panels_l",label:"Paineis L (JSON)"},
               {key:"panels_w",label:"Paineis W (JSON)"},
+              {key:"print_zones",label:"Print Zones (JSON)"},
             ]}/>
             <div style={{marginTop:12,padding:14,background:"#eef4ff",borderRadius:4,fontSize:11,color:T.t3}}>
-              <strong>Variaveis disponiveis nas formulas:</strong> L (comprimento), W (largura), H (altura), e (espessura cartao), g (patilha = base + offset cartao)<br/>
+              <strong>Variaveis disponiveis nas formulas:</strong> L (comprimento), W (largura), H (altura), e (compensação cartão), g (patilha = patilha do modelo + patilha do cartão)<br/>
               <strong>Funcoes:</strong> Math.round(), Math.max(), Math.min(), Math.floor()<br/>
               <strong>Exemplos formula:</strong> <code>L+W+L+W+g</code> &nbsp; <code>H+Math.round(W/2+e/2)</code><br/>
               <strong>Paineis JSON:</strong> <code>[{"{"}\"expr\":\"g\",\"n\":\"Glue\"{"}"},{"{"}\"expr\":\"W\",\"n\":\"W\"{"}"},{"{"}\"expr\":\"L\",\"n\":\"L\"{"}"}]</code>
+            </div>
+            <div style={{marginTop:12,padding:14,background:"#eef4ff",borderRadius:4,fontSize:11,color:T.t3,lineHeight:1.6}}>
+              <strong>Print Zones (JSON)</strong> — define onde aparecem as áreas de impressão (placeholder "□ LOGO") na chapa.<br/><br/>
+              <strong>Formato:</strong> <code>{"{"}\"&lt;código&gt;\": [{"{"}\"l\":&lt;idx&gt;, \"w\":&lt;idx&gt;{"}"}, ...]{"}"}</code><br/>
+              &nbsp;&nbsp;• <code>&lt;código&gt;</code> = código da tabela Print Locations (ex: <code>"13"</code> = Front)<br/>
+              &nbsp;&nbsp;• <code>l</code> = índice em <code>panels_l</code> (0 = primeiro painel à esquerda)<br/>
+              &nbsp;&nbsp;• <code>w</code> = índice em <code>panels_w</code> (0 = topo)<br/>
+              &nbsp;&nbsp;• Cada <code>{"{"}l,w{"}"}</code> marca um rectângulo onde aparece o "□ LOGO"<br/><br/>
+              <strong>Wildcard:</strong> <code>"*"</code> no valor → todos os painéis body do modelo. Exclui Glue/G/Pat/Flap/Aba.<br/>
+              &nbsp;&nbsp;Ex: <code>{"{"}\"21\": \"*\"{"}"}</code> → Full Size pinta toda a caixa.<br/><br/>
+              <strong>NULL:</strong> <code>print_zones = null</code> (ou vazio) → desliga overlay para este modelo. Útil para divisórias.<br/><br/>
+              <strong>Exemplo (FEFCO 201, Americano RSC):</strong><br/>
+              <code>{"{"}\"12\":[{"{"}\"l\":1,\"w\":0{"}"},{"{"}\"l\":2,\"w\":0{"}"},{"{"}\"l\":3,\"w\":0{"}"},{"{"}\"l\":4,\"w\":0{"}"}],\"13\":[{"{"}\"l\":2,\"w\":1{"}"}],\"14\":[{"{"}\"l\":1,\"w\":1{"}"},{"{"}\"l\":3,\"w\":1{"}"}],\"21\":\"*\"{"}"}</code>
             </div>
           </div>}
           {adminTab==="Globals"&&<div style={{maxWidth:500}}>
