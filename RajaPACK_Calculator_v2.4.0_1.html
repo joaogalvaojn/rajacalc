@@ -131,7 +131,7 @@ function SheetSVG({sheetL:sL,sheetW:sW,panelsL,panelsW,printCode,modelId,printZo
   const dx=ox-35;els.push(<line key={k()} x1={dx} y1={oy} x2={dx} y2={oy+pxH} stroke={T.t2} strokeWidth="1"/>);els.push(<text key={k()} x={dx-6} y={oy+pxH/2+3} textAnchor="end" fill={T.dark} fontSize="10" fontWeight="700">{sW+"mm"}</text>);
   els.push(<text key={k()} x={ox} y={16} fill={T.dark} fontSize="11" fontWeight="700">{"FEFCO "+modelId}</text>);
   cx=ox;for(let li=0;li<panelsL.length;li++){const lpw=Math.max(panelsL[li].s*sc,1);els.push(<text key={k()} x={cx+lpw/2} y={oy+pxH+14} textAnchor="middle" fill={T.t2} fontSize="8" fontWeight="600">{panelsL[li].n}</text>);els.push(<text key={k()} x={cx+lpw/2} y={oy+pxH+23} textAnchor="middle" fill={T.t3} fontSize="7">{Math.round(panelsL[li].s)}</text>);cx+=lpw;}
-  /* Print zone overlay — placeholder "□ LOGO" sobre painéis afectados */
+  /* Print zone overlay — placeholder "LOGO" sobre painéis afectados */
   if(printZones&&printCode&&printCode!=="00"){
     const zones=parsePrintZones(printZones,printCode,panelsL,panelsW);
     const isM=printSize==="M";
@@ -148,7 +148,7 @@ function SheetSVG({sheetL:sL,sheetW:sW,panelsL,panelsW,printCode,modelId,printZo
       els.push(<rect key={k()} x={px} y={py} width={rectW} height={rectH} fill="rgba(0,118,206,0.08)" stroke={T.pri} strokeWidth="1" strokeDasharray="4 3"/>);
       const fs=Math.min(11,Math.min(rectW,rectH)*0.25);
       if(fs>=7){
-        els.push(<text key={k()} x={px+rectW/2} y={py+rectH/2+fs*0.35} textAnchor="middle" fill={T.priD} fontSize={fs} fontWeight="700">□ LOGO</text>);
+        els.push(<text key={k()} x={px+rectW/2} y={py+rectH/2+fs*0.35} textAnchor="middle" fill={T.priD} fontSize={fs} fontWeight="700">LOGO</text>);
       }
     });
   }
@@ -703,12 +703,12 @@ Return ONLY a JSON array, no text, no explanation:
               <strong>Paineis JSON:</strong> <code>[{"{"}\"expr\":\"g\",\"n\":\"Glue\"{"}"},{"{"}\"expr\":\"W\",\"n\":\"W\"{"}"},{"{"}\"expr\":\"L\",\"n\":\"L\"{"}"}]</code>
             </div>
             <div style={{marginTop:12,padding:14,background:"#eef4ff",borderRadius:4,fontSize:11,color:T.t3,lineHeight:1.6}}>
-              <strong>Print Zones (JSON)</strong> — define onde aparecem as áreas de impressão (placeholder "□ LOGO") na chapa.<br/><br/>
+              <strong>Print Zones (JSON)</strong> — define onde aparecem as áreas de impressão (placeholder "LOGO") na chapa.<br/><br/>
               <strong>Formato:</strong> <code>{"{"}\"&lt;código&gt;\": [{"{"}\"l\":&lt;idx&gt;, \"w\":&lt;idx&gt;{"}"}, ...]{"}"}</code><br/>
               &nbsp;&nbsp;• <code>&lt;código&gt;</code> = código da tabela Print Locations (ex: <code>"13"</code> = Front)<br/>
               &nbsp;&nbsp;• <code>l</code> = índice em <code>panels_l</code> (0 = primeiro painel à esquerda)<br/>
               &nbsp;&nbsp;• <code>w</code> = índice em <code>panels_w</code> (0 = topo)<br/>
-              &nbsp;&nbsp;• Cada <code>{"{"}l,w{"}"}</code> marca um rectângulo onde aparece o "□ LOGO"<br/><br/>
+              &nbsp;&nbsp;• Cada <code>{"{"}l,w{"}"}</code> marca um rectângulo onde aparece o "LOGO"<br/><br/>
               <strong>Wildcard:</strong> <code>"*"</code> no valor → todos os painéis body do modelo. Exclui Glue/G/Pat/Flap/Aba.<br/>
               &nbsp;&nbsp;Ex: <code>{"{"}\"21\": \"*\"{"}"}</code> → Full Size pinta toda a caixa.<br/><br/>
               <strong>NULL:</strong> <code>print_zones = null</code> (ou vazio) → desliga overlay para este modelo. Útil para divisórias.<br/><br/>
