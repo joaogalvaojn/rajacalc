@@ -154,13 +154,13 @@ const D_PA=[{palletTypeId:"EUR",name:"Euro Pallet",lengthMm:1200,widthMm:800,max
 /* DB mappers */
 const mCT=r=>({cardTypeId:r.id,name:r.name,flute:r.flute,thicknessMm:+r.thickness_mm,compensationMm:+(r.compensation_mm??r.thickness_mm),pricePerM2:+r.price_per_m2,flapOffsetMm:+(r.flap_offset_mm||0),active:r.active!==false});
 const mTR=r=>({district:r.district,cost:+r.cost});
-const mMC=r=>({machineId:r.id,name:r.name,flexoSize:r.flexo_size,costPerUnit:+r.cost_per_unit,setupCost:+r.setup_cost});
+const mMC=r=>({machineId:r.id,name:r.name,flexoSize:r.flexo_size,costPerUnit:+r.cost_per_unit,setupCost:+r.setup_cost,minWidthMm:+(r.min_width_mm||0),maxWidthMm:+(r.max_width_mm||0),minLengthMm:+(r.min_length_mm||0),maxLengthMm:+(r.max_length_mm||0)});
 const mPL=r=>({code:r.code,size:r.size,name:r.name,small:+r.small,medium:+r.medium,large:+r.large});
 const mGL=rows=>{const r=rows[0]||{};return{toolingCostPerCm2:+(r.tooling_cost_per_cm2||0.012),minOrderM2:+(r.min_order_m2||500),aiApiKey:r.ai_api_key||"",maxTruckHeightMm:+(r.max_truck_height_mm||2400)};};
 const mPA=r=>({palletTypeId:r.id,name:r.name,lengthMm:+r.length_mm,widthMm:+r.width_mm,maxHeightMm:+r.max_height_mm,price:+(r.price||0),active:r.active!==false});
 const uCT=r=>({id:r.cardTypeId,name:r.name,flute:r.flute,thickness_mm:r.thicknessMm,compensation_mm:r.compensationMm,price_per_m2:r.pricePerM2,flap_offset_mm:r.flapOffsetMm||0,active:r.active!==false});
 const uTR=r=>({district:r.district,cost:r.cost});
-const uMC=r=>({id:r.machineId,name:r.name,flexo_size:r.flexoSize,cost_per_unit:r.costPerUnit,setup_cost:r.setupCost});
+const uMC=r=>({id:r.machineId,name:r.name,flexo_size:r.flexoSize,cost_per_unit:r.costPerUnit,setup_cost:r.setupCost,min_width_mm:r.minWidthMm||0,max_width_mm:r.maxWidthMm||0,min_length_mm:r.minLengthMm||0,max_length_mm:r.maxLengthMm||0});
 const uPL=r=>({code:r.code,size:r.size,name:r.name,small:r.small,medium:r.medium,large:r.large});
 const uGL=g=>({id:1,tooling_cost_per_cm2:g.toolingCostPerCm2,min_order_m2:g.minOrderM2,ai_api_key:g.aiApiKey||"",max_truck_height_mm:g.maxTruckHeightMm||2400});
 const uPA=r=>({id:r.palletTypeId,name:r.name,length_mm:r.lengthMm,width_mm:r.widthMm,max_height_mm:r.maxHeightMm,price:r.price||0,active:r.active!==false});
