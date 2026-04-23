@@ -244,9 +244,9 @@ zones.forEach(z => {
   const pw = Math.max(panelsL[z.l].s * sc, 1);
   const ph = Math.max(panelsW[z.w].s * sc, 1);
 
-  // M = 60% × 60% por lado (interpretação adoptada — confirmada na fase de design)
+  // M = 50% da área total → sqrt(0.5) ≈ 70.71% por lado, centrado
   const isM = printSize === "M";
-  const pad = isM ? 0.20 : 0;  // 20% de padding em cada lado para M → 60% × 60%
+  const pad = isM ? (1 - Math.sqrt(0.5)) / 2 : 0;  // ≈ 0.1464 → área = 50% do painel
   const px = x0 + pw * pad;
   const py = y0 + ph * pad;
   const rectW = pw * (1 - 2*pad);
@@ -364,7 +364,7 @@ Sem suite automatizada. A validação é manual no browser:
 | D4 | Wildcard `"*"` para "Full Size" | Evita listar dezenas de painéis manualmente; expande em runtime |
 | D5 | Filtro de máquinas testa ambas as orientações da chapa | Realista — uma chapa 800×400 cabe numa máquina 600×900 se for rodada |
 | D6 | Auto-fallback para `availMachines[0]` quando a selecionada deixa de caber | UX — evita o utilizador ficar bloqueado num estado inválido |
-| D7 | M = 60% × 60% por lado (= 36% da área) | Interpretação visual adoptada; ajustável se cliente pedir |
+| D7 | M = 50% da área total (≈ 70.71% por lado, sqrt(0.5)) | Interpretação adoptada; representa visualmente que o cliché ocupa metade do painel |
 | D8 | Print zones data-driven (sem convenção hardcoded por nome de painel) | Filosofia consistente com o resto do app (FEFCOs já são totalmente data-driven) |
 | D9 | Bump de versão minor (2.3 → 2.4) | Adiciona campos com migração de DB — não é só patch |
 
