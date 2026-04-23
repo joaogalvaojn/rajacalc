@@ -283,7 +283,8 @@ function DataTable({rows,setRows,cols,idKey,onSaveRow,onDeleteRow}){
 
 /* ============ MAIN APP ============ */
 function App(){
-  const[session,setSession]=useState(null);
+  /* Sessão persistida em localStorage — sobrevive a F5 até o access_token expirar (~1h). Sem auto-refresh. */
+  const[session,setSession]=useState(()=>{try{const s=localStorage.getItem("rajapack_session");return s?JSON.parse(s):null;}catch(e){return null;}});
   const[role,setRole]=useState("");
   const[dispName,setDispName]=useState("");
   const[page,setPage]=useState("calc");
@@ -330,11 +331,13 @@ function App(){
     setLoginLoading(true);setLoginErr("");
     sbAuth.signIn(loginEmail.trim(),loginPw).then(data=>{
       if(data.error||!data.access_token){setLoginErr(data.error_description||data.msg||"Email ou password incorretos");setLoginLoading(false);return;}
+      try{localStorage.setItem("rajapack_session",JSON.stringify(data));}catch(e){}
       setSession(data);setLoginOpen(false);setLoginEmail("");setLoginPw("");setLoginLoading(false);
     }).catch(()=>{setLoginErr("Erro de ligacao ao servidor");setLoginLoading(false);});
   };
   const logout=()=>{
     if(tk)sbAuth.signOut(tk);
+    try{localStorage.removeItem("rajapack_session");}catch(e){}
     setSession(null);setRole("");setDispName("");setPage("calc");
   };
 
