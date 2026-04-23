@@ -480,8 +480,13 @@ Return ONLY a JSON array, no text, no explanation:
     const m2=(shL*shW)/1e6;
     const availMachines=(shL>0&&shW>0)?machines.filter(m=>machineFits(m,shL,shW)):machines;
     const pal=pallets.find(p=>p.palletTypeId===c.palletTypeId);
-    const fA=L+W,fB=H+W,fH=comp*2;let fitL=0,fitW=0,ly=0,bpp=0,flatL=fA,flatW=fB;
-    if(pal){const o1=Math.floor(pal.lengthMm/fA)*Math.floor(pal.widthMm/fB),o2=Math.floor(pal.lengthMm/fB)*Math.floor(pal.widthMm/fA);if(o2>o1){fitL=Math.max(1,Math.floor(pal.lengthMm/fB));fitW=Math.max(1,Math.floor(pal.widthMm/fA));flatL=fB;flatW=fA;}else{fitL=Math.max(1,Math.floor(pal.lengthMm/fA));fitW=Math.max(1,Math.floor(pal.widthMm/fB));}ly=Math.max(1,Math.floor(pal.maxHeightMm/Math.max(fH,1)));bpp=fitL*fitW*ly;}
+    /* Dimensões da chapa dobrada para shipping/pallet:
+       fA = L+W (lado dobrado: 2 painéis sobrepostos quando o cartão é colapsado)
+       fB = shW (largura total da chapa, do formula_sw — inclui compensação)
+       fH = 2*comp (espessura dobrada: 2 camadas de cartão) */
+    const palBaseH=150; /* altura da palete em mm — desconta-se ao maxHeightMm para calcular layers */
+    const fA=L+W,fB=shW,fH=comp*2;let fitL=0,fitW=0,ly=0,bpp=0,flatL=fA,flatW=fB;
+    if(pal){const o1=Math.floor(pal.lengthMm/fA)*Math.floor(pal.widthMm/fB),o2=Math.floor(pal.lengthMm/fB)*Math.floor(pal.widthMm/fA);if(o2>o1){fitL=Math.max(1,Math.floor(pal.lengthMm/fB));fitW=Math.max(1,Math.floor(pal.widthMm/fA));flatL=fB;flatW=fA;}else{fitL=Math.max(1,Math.floor(pal.lengthMm/fA));fitW=Math.max(1,Math.floor(pal.widthMm/fB));}ly=Math.max(1,Math.floor(Math.max(pal.maxHeightMm-palBaseH,1)/Math.max(fH,1)));bpp=fitL*fitW*ly;}
 
     /* Minimum qty: max of (min order m2, 1 full pallet) */
     const minQtyM2=Math.ceil(globals.minOrderM2/m2);
@@ -496,7 +501,6 @@ Return ONLY a JSON array, no text, no explanation:
     /* Helper: calc all costs for a given quantity */
     const calcForQty=(q)=>{
       const palN=bpp>0?Math.ceil(q/bpp):1;
-      const palBaseH=150;
       const palTH=palBaseH+(ly*fH);
       const maxTruck=globals.maxTruckHeightMm||2400;
       const canSt=palTH*2<=maxTruck;
