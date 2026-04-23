@@ -37,7 +37,7 @@ const sbFrom=(table)=>({
 const sbRpc=(tk,fn)=>fetch(SUPABASE_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:sbH(tk),body:"{}"}).then(r=>r.json());
 
 /* ============ VERSION ============ */
-const BUILD_VERSION = "v2.3.0-240325";
+const BUILD_VERSION = "v2.4.0-260423";
 
 /* ============ FEFCO FORMULA ENGINE ============ */
 /* Evaluates a formula string with variables L,W,H,e,g safely */
