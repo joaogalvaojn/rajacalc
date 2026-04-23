@@ -52,6 +52,32 @@ const evalPanels=(json,L,W,H,e,g)=>{
   }catch(err){return[{s:0,n:"?"}];}
 };
 
+/* ============ PRINT ZONES ============ */
+/* Painéis que NÃO são "body" (excluídos quando print_zones usa wildcard "*") */
+const NON_BODY=new Set(["Glue","G","Pat","Flap","Aba"]);
+/* Devolve array de {l, w} para o print code dado, ou [] se nenhum/erro */
+const parsePrintZones=(rawJson,code,panelsL,panelsW)=>{
+  if(rawJson==null)return[];
+  let obj;
+  try{obj=typeof rawJson==="string"?JSON.parse(rawJson):rawJson;}
+  catch(e){console.warn("print_zones parse error",e);return[];}
+  const v=obj?.[String(code)];
+  if(!v)return[];
+  if(v==="*"){
+    const out=[];
+    panelsL.forEach((pl,li)=>{
+      if(NON_BODY.has(pl.n))return;
+      panelsW.forEach((pw,wi)=>{
+        if(NON_BODY.has(pw.n))return;
+        out.push({l:li,w:wi});
+      });
+    });
+    return out;
+  }
+  if(!Array.isArray(v))return[];
+  return v.filter(z=>Number.isInteger(z.l)&&Number.isInteger(z.w)&&z.l>=0&&z.l<panelsL.length&&z.w>=0&&z.w<panelsW.length);
+};
+
 /* ============ DEFAULT FEFCO MODELS (fallback if DB empty) ============ */
 const D_FM=[
   {id:"200",name:"200 Semi-Americano",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+Math.round(W/2+e/2)",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"Math.round(W/2+e/2)","n":"Flap"},{"expr":"H","n":"H"}]',print_zones:'{"12":[{"l":1,"w":0},{"l":2,"w":0},{"l":3,"w":0},{"l":4,"w":0}],"13":[{"l":2,"w":1}],"14":[{"l":1,"w":1},{"l":3,"w":1}],"16":[{"l":2,"w":1},{"l":4,"w":1}],"21":"*","22":[{"l":1,"w":0},{"l":2,"w":0},{"l":3,"w":0},{"l":4,"w":0}],"23":[{"l":2,"w":1}],"24":[{"l":1,"w":1},{"l":3,"w":1}],"26":[{"l":2,"w":1},{"l":4,"w":1}]}'},
