@@ -112,7 +112,7 @@ const SecTitle=({text})=><div style={{display:"flex",alignItems:"center",gap:8}}
 const BDRow=({label,value,total:isT})=><div style={{display:"flex",justifyContent:"space-between",padding:isT?"12px 14px 8px":"8px 14px",background:isT?"#eef4ff":"transparent",borderBottom:isT?"none":"1px solid "+T.bdr2,borderTop:isT?"2px solid "+T.pri:"none",marginTop:isT?4:0}}><span style={{color:isT?T.priD:T.t3,fontSize:isT?14:13,fontWeight:isT?700:500}}>{label}</span><span style={{fontFamily:"monospace",fontWeight:isT?700:600,color:isT?T.priD:T.dark,fontSize:isT?16:14}}>{value}</span></div>;
 
 /* ============ SHEET SVG ============ */
-function SheetSVG({sheetL:sL,sheetW:sW,panelsL,panelsW,printCode,modelId}){
+function SheetSVG({sheetL:sL,sheetW:sW,panelsL,panelsW,printCode,modelId,printZones,printSize}){
   if(!sL||!sW||!panelsL||!panelsW)return null;
   let ki=0;const k=()=>"sk"+(ki++);
   let sc=520/Math.max(sL,1);if(sW*sc>280)sc=280/sW;
@@ -131,6 +131,27 @@ function SheetSVG({sheetL:sL,sheetW:sW,panelsL,panelsW,printCode,modelId}){
   const dx=ox-35;els.push(<line key={k()} x1={dx} y1={oy} x2={dx} y2={oy+pxH} stroke={T.t2} strokeWidth="1"/>);els.push(<text key={k()} x={dx-6} y={oy+pxH/2+3} textAnchor="end" fill={T.dark} fontSize="10" fontWeight="700">{sW+"mm"}</text>);
   els.push(<text key={k()} x={ox} y={16} fill={T.dark} fontSize="11" fontWeight="700">{"FEFCO "+modelId}</text>);
   cx=ox;for(let li=0;li<panelsL.length;li++){const lpw=Math.max(panelsL[li].s*sc,1);els.push(<text key={k()} x={cx+lpw/2} y={oy+pxH+14} textAnchor="middle" fill={T.t2} fontSize="8" fontWeight="600">{panelsL[li].n}</text>);els.push(<text key={k()} x={cx+lpw/2} y={oy+pxH+23} textAnchor="middle" fill={T.t3} fontSize="7">{Math.round(panelsL[li].s)}</text>);cx+=lpw;}
+  /* Print zone overlay — placeholder "□ LOGO" sobre painéis afectados */
+  if(printZones&&printCode&&printCode!=="00"){
+    const zones=parsePrintZones(printZones,printCode,panelsL,panelsW);
+    const isM=printSize==="M";
+    const pad=isM?(1-Math.sqrt(0.5))/2:0; /* M = 50% da área total → ~70.7% por lado */
+    zones.forEach(z=>{
+      let x0=ox,y0=oy;
+      for(let i=0;i<z.l;i++)x0+=Math.max(panelsL[i].s*sc,1);
+      for(let j=0;j<z.w;j++)y0+=Math.max(panelsW[j].s*sc,1);
+      const pw=Math.max(panelsL[z.l].s*sc,1);
+      const ph=Math.max(panelsW[z.w].s*sc,1);
+      const px=x0+pw*pad,py=y0+ph*pad;
+      const rectW=pw*(1-2*pad),rectH=ph*(1-2*pad);
+      if(rectW<8||rectH<8)return;
+      els.push(<rect key={k()} x={px} y={py} width={rectW} height={rectH} fill="rgba(0,118,206,0.08)" stroke={T.pri} strokeWidth="1" strokeDasharray="4 3"/>);
+      const fs=Math.min(11,Math.min(rectW,rectH)*0.25);
+      if(fs>=7){
+        els.push(<text key={k()} x={px+rectW/2} y={py+rectH/2+fs*0.35} textAnchor="middle" fill={T.priD} fontSize={fs} fontWeight="700">□ LOGO</text>);
+      }
+    });
+  }
   return <svg viewBox={"0 0 "+svgW+" "+svgH} style={{width:"100%",maxHeight:340}}>{els}</svg>;
 }
 
