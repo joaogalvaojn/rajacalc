@@ -165,6 +165,12 @@ const uPL=r=>({code:r.code,size:r.size,name:r.name,small:r.small,medium:r.medium
 const uGL=g=>({id:1,tooling_cost_per_cm2:g.toolingCostPerCm2,min_order_m2:g.minOrderM2,ai_api_key:g.aiApiKey||"",max_truck_height_mm:g.maxTruckHeightMm||2400});
 const uPA=r=>({id:r.palletTypeId,name:r.name,length_mm:r.lengthMm,width_mm:r.widthMm,max_height_mm:r.maxHeightMm,price:r.price||0,active:r.active!==false});
 
+/* Machine compatibility — chapa cabe nos 4 limites em pelo menos uma orientação? 0 = sem limite */
+const machineFits=(m,shL,shW)=>{
+  const fits=(L,W)=>(m.maxLengthMm===0||L<=m.maxLengthMm)&&(m.minLengthMm===0||L>=m.minLengthMm)&&(m.maxWidthMm===0||W<=m.maxWidthMm)&&(m.minWidthMm===0||W>=m.minWidthMm);
+  return fits(shL,shW)||fits(shW,shL);
+};
+
 /* DataTable */
 /* Editable cell */
 function EditCell({value,onChange,num,opts,fmt}){
