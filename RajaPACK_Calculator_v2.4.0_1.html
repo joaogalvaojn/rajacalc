@@ -361,14 +361,6 @@ function App(){
       }).catch(()=>{});
   },[session]);
 
-  /* Auto-fallback: se a máquina seleccionada não está em availMachines, escolher a primeira disponível */
-  useEffect(()=>{
-    if(!pricing||!pricing.availMachines||pricing.availMachines.length===0)return;
-    if(!pricing.availMachines.find(m=>m.machineId===c.machineId)){
-      up("machineId",pricing.availMachines[0].machineId);
-    }
-  },[pricing?.availMachines,c.machineId]);
-
   /* Save all */
   const saveAll=()=>{
     if(!tk||!isAdmin)return;setSaveStatus("saving");
@@ -543,6 +535,14 @@ Return ONLY a JSON array, no text, no explanation:
     const pnL=evalPanels(fefco.panels_l,L,W,H,comp,glueFlap),pnW=evalPanels(fefco.panels_w,L,W,H,comp,glueFlap);
     return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:fH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optDown,optUp,cDown,cUp,availMachines};
   },[c,cardTypes,machines,printLocs,globals,transport,pallets,fefcoModels]);
+
+  /* Auto-fallback: se a máquina seleccionada não está em availMachines, escolher a primeira disponível */
+  useEffect(()=>{
+    if(!pricing||!pricing.availMachines||pricing.availMachines.length===0)return;
+    if(!pricing.availMachines.find(m=>m.machineId===c.machineId)){
+      up("machineId",pricing.availMachines[0].machineId);
+    }
+  },[pricing?.availMachines,c.machineId]);
 
   const selFefco=fefcoModels.find(m=>m.id===c.fefcoId)||fefcoModels[0]||D_FM[0];
   const RL={user:"User",jn:"JN",jnadmin:"JN Admin",raja:"RAJA",superadmin:"Super Admin"};
