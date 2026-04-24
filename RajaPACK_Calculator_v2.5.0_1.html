@@ -177,9 +177,13 @@ function PalletSVG({fitL,fitW,layers,flatL,flatW,flatH,pal,bpp,aiLayout}){
   els.push(<text key={k()} x={topOx} y={32} fill={T.t3} fontSize="9">{boxes.length+" boxes/layer"+(aiLayout?" (AI)":"")}</text>);
   els.push(<rect key={k()} x={topOx} y={topOy} width={tW} height={tD} fill="#f5e6d0" stroke="#b8884e" strokeWidth="1.5" rx="2"/>);
   for(let sl=0;sl<3;sl++){const slY=topOy+tD*(sl+0.5)/3-3;els.push(<rect key={k()} x={topOx} y={slY} width={tW} height={6} fill="#e8d4b4" stroke="#c4a070" strokeWidth="0.3" rx="1"/>);}
+  /* v2.5: top layer pode ser parcial — slots além de topLayerCount ficam em cinza claro */
+  const perLayerN=fitL*fitW;
+  const topLayerCount=aiLayout?.length>0?boxes.length:(bpp>0?bpp-(layers-1)*perLayerN:boxes.length);
   boxes.forEach((box,bi2)=>{const bx=topOx+(box.x+offsetX)*topSc+gap/2,by=topOy+(box.y+offsetY)*topSc+gap/2,bw=box.w*topSc-gap,bh=box.h*topSc-gap,ci=bi2%bxC.length;
-    els.push(<rect key={k()} x={bx} y={by} width={bw} height={bh} fill={bxC[ci]} stroke={T.pri} strokeWidth="1" rx="2"/>);
-    const fs=Math.min(11,Math.min(bw,bh)*0.3);if(fs>5){els.push(<text key={k()} x={bx+bw/2} y={by+bh/2-fs*0.2} textAnchor="middle" fill={T.t2} fontSize={fs} fontWeight="700">{"#"+(bi2+1)}</text>);els.push(<text key={k()} x={bx+bw/2} y={by+bh/2+fs*0.9} textAnchor="middle" fill={T.t3} fontSize={fs*0.7}>{Math.round(box.w)+"x"+Math.round(box.h)}</text>);}});
+    const isUsed=bi2<topLayerCount;
+    els.push(<rect key={k()} x={bx} y={by} width={bw} height={bh} fill={isUsed?bxC[ci]:"#f3f4f6"} stroke={isUsed?T.pri:"#d1d5db"} strokeWidth="1" strokeDasharray={isUsed?"":"3 2"} rx="2"/>);
+    const fs=Math.min(11,Math.min(bw,bh)*0.3);if(fs>5&&isUsed){els.push(<text key={k()} x={bx+bw/2} y={by+bh/2-fs*0.2} textAnchor="middle" fill={T.t2} fontSize={fs} fontWeight="700">{"#"+(bi2+1)}</text>);els.push(<text key={k()} x={bx+bw/2} y={by+bh/2+fs*0.9} textAnchor="middle" fill={T.t3} fontSize={fs*0.7}>{Math.round(box.w)+"x"+Math.round(box.h)}</text>);}});
   const dimY=topOy+tD+16;els.push(<line key={k()} x1={topOx} y1={dimY} x2={topOx+tW} y2={dimY} stroke={T.t4} strokeWidth="0.8"/>);els.push(<text key={k()} x={topOx+tW/2} y={dimY+14} textAnchor="middle" fill={T.t2} fontSize="9" fontWeight="700">{palW+"mm"}</text>);
   const dimX=topOx-16;els.push(<line key={k()} x1={dimX} y1={topOy} x2={dimX} y2={topOy+tD} stroke={T.t4} strokeWidth="0.8"/>);els.push(<text key={k()} x={dimX-4} y={topOy+tD/2+3} textAnchor="end" fill={T.t2} fontSize="9" fontWeight="700">{palD+"mm"}</text>);
   const sBaseY=topOy+Math.max(tD,sideH);
@@ -584,6 +588,10 @@ Return ONLY a JSON array, no text, no explanation:
       else{fitL=Math.max(1,Math.floor(palLenEff/fA));fitW=Math.max(1,Math.floor(palWidEff/fB));}
       ly=Math.max(1,Math.floor(Math.max(pal.maxHeightMm-palBaseH,1)/Math.max(fH,1)));
       bpp=fitL*fitW*ly;
+      /* v2.5: arredondar bpp para múltiplo de QPB (>0) ou 5 (default). Ajusta layers para o lógico. */
+      const divisor=qpb>0?qpb:5;
+      const perL=fitL*fitW;
+      if(bpp>=divisor){bpp=Math.floor(bpp/divisor)*divisor;ly=Math.max(1,Math.ceil(bpp/perL));}
     }
 
     /* Minimum qty: max of (min order m2, 1 full pallet) */
@@ -738,15 +746,13 @@ Return ONLY a JSON array, no text, no explanation:
           '<tr><td style="padding:2px 0;color:#6b7280;font-size:10px;">Unit Price</td><td style="text-align:right;font-weight:700;font-family:monospace;font-size:11px;">'+EUR4(pricing.unit)+'</td></tr>'+
         '</table>'+
       '</div>'+
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">'+
-        '<div style="background:#fafcff;border:1px solid #dbe4f0;border-radius:4px;padding:8px;">'+
-          '<div style="font-weight:700;font-size:9px;color:#0076CE;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Sheet — FEFCO '+(fefco.id||"")+'</div>'+
-          '<div style="display:flex;justify-content:center;align-items:center;min-height:140px;">'+sheetSvg+'</div>'+
-        '</div>'+
-        '<div style="background:#fafcff;border:1px solid #dbe4f0;border-radius:4px;padding:8px;">'+
-          '<div style="font-weight:700;font-size:9px;color:#0076CE;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Pallet Layout — '+pricing.perLayer+'/layer × '+pricing.layers+'</div>'+
-          '<div style="display:flex;justify-content:center;align-items:center;min-height:140px;">'+palletSvg+'</div>'+
-        '</div>'+
+      '<div style="background:#fafcff;border:1px solid #dbe4f0;border-radius:4px;padding:8px;margin-bottom:8px;">'+
+        '<div style="font-weight:700;font-size:9px;color:#0076CE;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Sheet — FEFCO '+(fefco.id||"")+'</div>'+
+        '<div style="display:flex;justify-content:center;align-items:center;min-height:140px;">'+sheetSvg+'</div>'+
+      '</div>'+
+      '<div style="background:#fafcff;border:1px solid #dbe4f0;border-radius:4px;padding:8px;">'+
+        '<div style="font-weight:700;font-size:9px;color:#0076CE;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Pallet Layout — '+pricing.perLayer+'/layer × '+pricing.layers+'</div>'+
+        '<div style="display:flex;justify-content:center;align-items:center;min-height:140px;">'+palletSvg+'</div>'+
       '</div>';
     /* Forçar SVGs a escalar dentro dos containers (remover width/height absolutos) */
     wrapper.querySelectorAll("svg").forEach(s=>{s.removeAttribute("width");s.removeAttribute("height");s.style.maxWidth="100%";s.style.maxHeight="220px";s.style.height="auto";s.style.display="block";});
