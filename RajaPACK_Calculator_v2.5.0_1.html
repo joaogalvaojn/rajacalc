@@ -580,7 +580,9 @@ Return ONLY a JSON array, no text, no explanation:
     const main=calcForQty(qty);
     const totalPrintArea=(c.colorAreas||[]).reduce((s,a)=>s+(a||0),0);
 
-    /* Optimum options: next full-pallet quantities around requested */
+    /* Optimum options: next full-pallet quantities around requested.
+       v2.5: optUp só "preenche" se nº de paletes for ímpar E altura/palete ≤ 1200mm
+       (sugere atingir próximo nº par para aproveitar empilhamento no camião). */
     let optDown=qty,optUp=qty;
     if(bpp>0&&reqQty!==qty){
       optDown=Math.ceil(Math.max(reqQty,minQty)/bpp)*bpp;
@@ -592,10 +594,16 @@ Return ONLY a JSON array, no text, no explanation:
       optUp=qty+bpp;
     }
     const cDown=calcForQty(optDown);
+    /* OptUp visível só se: nº paletes do main é ímpar E altura por palete ≤ 1200mm.
+       Quando visível, alvo = quantidade que enche o próximo nº par de paletes. */
+    const palLow=main.palTotalH<=1200;
+    const palOdd=(main.palNeeded%2)===1;
+    const optUpVisible=bpp>0&&palLow&&palOdd;
+    if(optUpVisible) optUp=(main.palNeeded+1)*bpp;
     const cUp=calcForQty(optUp);
 
     const pnL=evalPanels(fefco.panels_l,L,W,H,comp,glueFlap),pnW=evalPanels(fefco.panels_w,L,W,H,comp,glueFlap);
-    return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:fH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optDown,optUp,cDown,cUp,availMachines};
+    return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:fH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optDown,optUp,optUpVisible,cDown,cUp,availMachines};
   },[c,cardTypes,machines,printLocs,globals,transport,pallets,fefcoModels,palletOverflow,qpb]);
 
   /* Auto-fallback: se a máquina seleccionada não está em availMachines, escolher a primeira disponível */
@@ -724,19 +732,19 @@ Return ONLY a JSON array, no text, no explanation:
                 <BDRow label="TOTAL" value={EUR(pricing.total)} total/>
                 <div style={{display:"flex",justifyContent:"space-between",padding:"10px 14px"}}><span style={{color:T.t3,fontSize:13,fontWeight:600}}>Unit Price</span><span style={{fontFamily:"monospace",fontSize:18,fontWeight:700,color:T.dark}}>{EUR4(pricing.unit)}</span></div>
                 {pricing.pal&&<div style={{padding:"6px 14px 10px",fontSize:10,color:T.t4}}>Alt. palete: {pricing.palTotalH}mm | Max camiao: {globals.maxTruckHeightMm}mm | {pricing.canStack?"Sobrepoe 2":"1 por carga"}</div>}
-                {pricing.bpp>0&&pricing.optDown!==pricing.optUp&&<div style={{background:"#f0fdf4",borderTop:"2px solid "+T.ok,padding:"12px 14px"}}>
+                {pricing.bpp>0&&(pricing.optDown!==pricing.qty||pricing.optUpVisible)&&<div style={{background:"#f0fdf4",borderTop:"2px solid "+T.ok,padding:"12px 14px"}}>
                   <div style={{fontSize:11,fontWeight:700,color:T.ok,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:8}}>Outras quantidades (paletes completas)</div>
-                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:4}}>
+                  <div style={{display:"grid",gridTemplateColumns:pricing.optUpVisible?"1fr 1fr":"1fr",gap:8,marginBottom:4}}>
                     <div style={{background:"#fff",border:"1px solid #c6f0c6",borderRadius:4,padding:10,textAlign:"center",cursor:"pointer"}} onClick={()=>up("quantity",String(pricing.optDown))}>
                       <div style={{fontSize:18,fontWeight:900,color:T.priD}}>{pricing.cDown.qty}</div>
                       <div style={{fontSize:10,color:T.t3}}>{pricing.cDown.palNeeded} pal. | {EUR4(pricing.cDown.unit)}/u</div>
                       <div style={{fontSize:13,fontWeight:700,color:T.dark,marginTop:2}}>{EUR(pricing.cDown.total)}</div>
                     </div>
-                    <div style={{background:"#fff",border:"1px solid #c6f0c6",borderRadius:4,padding:10,textAlign:"center",cursor:"pointer"}} onClick={()=>up("quantity",String(pricing.optUp))}>
+                    {pricing.optUpVisible&&<div style={{background:"#fff",border:"1px solid #c6f0c6",borderRadius:4,padding:10,textAlign:"center",cursor:"pointer"}} onClick={()=>up("quantity",String(pricing.optUp))}>
                       <div style={{fontSize:18,fontWeight:900,color:T.priD}}>{pricing.cUp.qty}</div>
                       <div style={{fontSize:10,color:T.t3}}>{pricing.cUp.palNeeded} pal. | {EUR4(pricing.cUp.unit)}/u</div>
                       <div style={{fontSize:13,fontWeight:700,color:T.dark,marginTop:2}}>{EUR(pricing.cUp.total)}</div>
-                    </div>
+                    </div>}
                   </div>
                   <div style={{fontSize:10,color:T.t4}}>Clique para selecionar</div>
                 </div>}
