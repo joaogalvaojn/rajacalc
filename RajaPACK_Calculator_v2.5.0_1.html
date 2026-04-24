@@ -177,13 +177,9 @@ function PalletSVG({fitL,fitW,layers,flatL,flatW,flatH,pal,bpp,aiLayout}){
   els.push(<text key={k()} x={topOx} y={32} fill={T.t3} fontSize="9">{boxes.length+" boxes/layer"+(aiLayout?" (AI)":"")}</text>);
   els.push(<rect key={k()} x={topOx} y={topOy} width={tW} height={tD} fill="#f5e6d0" stroke="#b8884e" strokeWidth="1.5" rx="2"/>);
   for(let sl=0;sl<3;sl++){const slY=topOy+tD*(sl+0.5)/3-3;els.push(<rect key={k()} x={topOx} y={slY} width={tW} height={6} fill="#e8d4b4" stroke="#c4a070" strokeWidth="0.3" rx="1"/>);}
-  /* v2.5: top layer pode ser parcial — slots além de topLayerCount ficam em cinza claro */
-  const perLayerN=fitL*fitW;
-  const topLayerCount=aiLayout?.length>0?boxes.length:(bpp>0?bpp-(layers-1)*perLayerN:boxes.length);
   boxes.forEach((box,bi2)=>{const bx=topOx+(box.x+offsetX)*topSc+gap/2,by=topOy+(box.y+offsetY)*topSc+gap/2,bw=box.w*topSc-gap,bh=box.h*topSc-gap,ci=bi2%bxC.length;
-    const isUsed=bi2<topLayerCount;
-    els.push(<rect key={k()} x={bx} y={by} width={bw} height={bh} fill={isUsed?bxC[ci]:"#f3f4f6"} stroke={isUsed?T.pri:"#d1d5db"} strokeWidth="1" strokeDasharray={isUsed?"":"3 2"} rx="2"/>);
-    const fs=Math.min(11,Math.min(bw,bh)*0.3);if(fs>5&&isUsed){els.push(<text key={k()} x={bx+bw/2} y={by+bh/2-fs*0.2} textAnchor="middle" fill={T.t2} fontSize={fs} fontWeight="700">{"#"+(bi2+1)}</text>);els.push(<text key={k()} x={bx+bw/2} y={by+bh/2+fs*0.9} textAnchor="middle" fill={T.t3} fontSize={fs*0.7}>{Math.round(box.w)+"x"+Math.round(box.h)}</text>);}});
+    els.push(<rect key={k()} x={bx} y={by} width={bw} height={bh} fill={bxC[ci]} stroke={T.pri} strokeWidth="1" rx="2"/>);
+    const fs=Math.min(11,Math.min(bw,bh)*0.3);if(fs>5){els.push(<text key={k()} x={bx+bw/2} y={by+bh/2-fs*0.2} textAnchor="middle" fill={T.t2} fontSize={fs} fontWeight="700">{"#"+(bi2+1)}</text>);els.push(<text key={k()} x={bx+bw/2} y={by+bh/2+fs*0.9} textAnchor="middle" fill={T.t3} fontSize={fs*0.7}>{Math.round(box.w)+"x"+Math.round(box.h)}</text>);}});
   const dimY=topOy+tD+16;els.push(<line key={k()} x1={topOx} y1={dimY} x2={topOx+tW} y2={dimY} stroke={T.t4} strokeWidth="0.8"/>);els.push(<text key={k()} x={topOx+tW/2} y={dimY+14} textAnchor="middle" fill={T.t2} fontSize="9" fontWeight="700">{palW+"mm"}</text>);
   const dimX=topOx-16;els.push(<line key={k()} x1={dimX} y1={topOy} x2={dimX} y2={topOy+tD} stroke={T.t4} strokeWidth="0.8"/>);els.push(<text key={k()} x={dimX-4} y={topOy+tD/2+3} textAnchor="end" fill={T.t2} fontSize="9" fontWeight="700">{palD+"mm"}</text>);
   const sBaseY=topOy+Math.max(tD,sideH);
