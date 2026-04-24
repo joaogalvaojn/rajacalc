@@ -545,10 +545,12 @@ Return ONLY a JSON array, no text, no explanation:
     const minQtyPal=bpp>0?bpp:1;
     const minQty=Math.max(minQtyM2,minQtyPal);
 
-    /* Effective qty: round UP to full pallets, and at least minQty */
+    /* Effective qty: round UP to full pallets, and at least minQty.
+       v2.5: se qpb>0, depois força múltiplo de qpb (pode resultar em palete parcial). */
     let qty=reqQty;
     if(bpp>0) qty=Math.ceil(Math.max(qty,minQty)/bpp)*bpp;
     else qty=Math.max(qty,minQty);
+    if(qpb>0) qty=Math.ceil(qty/qpb)*qpb;
 
     /* Helper: calc all costs for a given quantity */
     const calcForQty=(q)=>{
