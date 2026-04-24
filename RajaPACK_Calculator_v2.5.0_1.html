@@ -573,7 +573,7 @@ Return ONLY a JSON array, no text, no explanation:
        fA = L+W (lado dobrado: 2 painéis sobrepostos quando o cartão é colapsado)
        fB = shW (largura total da chapa, do formula_sw — inclui compensação)
        fH = 2*comp (espessura dobrada: 2 camadas de cartão) */
-    const palBaseH=150; /* altura da palete em mm — desconta-se ao maxHeightMm para calcular layers */
+    const palBaseH=125; /* altura da palete em mm — desconta-se ao maxHeightMm para calcular layers */
     /* v2.5: fH usa espessura física do cartão (não compensação) — caixa espalmada = 2 camadas de cartão */
     const cardThk=+ct.thicknessMm||comp;
     const fA=L+W,fB=shW,fH=cardThk*2;let fitL=0,fitW=0,ly=0,bpp=0,flatL=fA,flatW=fB;
