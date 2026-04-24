@@ -684,6 +684,18 @@ Return ONLY a JSON array, no text, no explanation:
             <div style={{...lbS,marginBottom:10}}>Delivery</div>
             <div style={{marginBottom:8}}><div style={lbS}>District</div><select style={inS} value={c.district} onChange={e=>up("district",e.target.value)}>{transport.map(t=><option key={t.district} value={t.district}>{t.district} - {EUR(t.cost)}</option>)}</select></div>
             <div style={{marginBottom:8}}><div style={lbS}>Pallet</div><select style={inS} value={c.palletTypeId} onChange={e=>{up("palletTypeId",e.target.value);setAiLayout(null);}}>{pallets.filter(p=>p.active!==false&&p.active!=="false").map(p=><option key={p.palletTypeId} value={p.palletTypeId}>{p.name} ({p.lengthMm}x{p.widthMm})</option>)}</select></div>
+            <div style={{marginBottom:8}}>
+              <div style={lbS}>Excesso de palete</div>
+              <div style={{display:"flex",gap:6}}>
+                {[{v:0,l:"0%"},{v:0.05,l:"5%"},{v:0.10,l:"10%"}].map(o=><label key={o.v} style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:4,padding:"6px 4px",border:"1px solid "+(palletOverflow===o.v?T.pri:T.bdr),borderRadius:3,background:palletOverflow===o.v?"#eef4ff":T.white,cursor:"pointer",fontSize:12,fontWeight:600,color:palletOverflow===o.v?T.priD:T.t2}}><input type="radio" name="palovf" checked={palletOverflow===o.v} onChange={()=>setPalletOverflow(o.v)} style={{margin:0}}/>{o.l}</label>)}
+              </div>
+              <div style={{fontSize:10,color:T.t4,marginTop:4}}>Excesso permitido por lado relativo à palete.</div>
+            </div>
+            <div style={{marginBottom:8}}>
+              <div style={lbS}>Quantity Per Bundle</div>
+              <input style={inS} type="number" min="0" step="1" value={qpb} onChange={e=>setQpb(Math.max(0,parseInt(e.target.value)||0))}/>
+              <div style={{fontSize:10,color:T.t4,marginTop:4}}>0 = sem agrupamento. &gt;0 = caixas por bundle, qty arredondada para múltiplo.</div>
+            </div>
           </div>
           <div style={{flex:1,overflow:"auto",padding:"16px 20px"}}>
             {pricing&&<div style={cardSt}><div style={cardHd}><SecTitle text={"Sheet: FEFCO "+selFefco.id}/><div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}><Badge text={pricing.sheetL+" x "+pricing.sheetW+" mm"} color="pri"/><Badge text={pricing.m2.toFixed(4)+" m2/sheet"} color="pri"/><Badge text={"Min: "+pricing.minQty+" pcs"} color="warn"/></div></div><div style={{...cardBd,background:"#fafcff"}}><SheetSVG sheetL={pricing.sheetL} sheetW={pricing.sheetW} panelsL={pricing.panelsL} panelsW={pricing.panelsW} printCode={c.printLocCode} modelId={selFefco.id} printZones={selFefco.print_zones} printSize={(printLocs.find(p=>p.code===c.printLocCode)||{}).size}/></div></div>}
