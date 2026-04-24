@@ -529,7 +529,16 @@ Return ONLY a JSON array, no text, no explanation:
        fH = 2*comp (espessura dobrada: 2 camadas de cartão) */
     const palBaseH=150; /* altura da palete em mm — desconta-se ao maxHeightMm para calcular layers */
     const fA=L+W,fB=shW,fH=comp*2;let fitL=0,fitW=0,ly=0,bpp=0,flatL=fA,flatW=fB;
-    if(pal){const o1=Math.floor(pal.lengthMm/fA)*Math.floor(pal.widthMm/fB),o2=Math.floor(pal.lengthMm/fB)*Math.floor(pal.widthMm/fA);if(o2>o1){fitL=Math.max(1,Math.floor(pal.lengthMm/fB));fitW=Math.max(1,Math.floor(pal.widthMm/fA));flatL=fB;flatW=fA;}else{fitL=Math.max(1,Math.floor(pal.lengthMm/fA));fitW=Math.max(1,Math.floor(pal.widthMm/fB));}ly=Math.max(1,Math.floor(Math.max(pal.maxHeightMm-palBaseH,1)/Math.max(fH,1)));bpp=fitL*fitW*ly;}
+    if(pal){
+      /* v2.5: bounds efetivos com overflow por lado (palLenEff = palLen * (1 + 2*overflow)) */
+      const palLenEff=pal.lengthMm*(1+2*palletOverflow);
+      const palWidEff=pal.widthMm*(1+2*palletOverflow);
+      const o1=Math.floor(palLenEff/fA)*Math.floor(palWidEff/fB),o2=Math.floor(palLenEff/fB)*Math.floor(palWidEff/fA);
+      if(o2>o1){fitL=Math.max(1,Math.floor(palLenEff/fB));fitW=Math.max(1,Math.floor(palWidEff/fA));flatL=fB;flatW=fA;}
+      else{fitL=Math.max(1,Math.floor(palLenEff/fA));fitW=Math.max(1,Math.floor(palWidEff/fB));}
+      ly=Math.max(1,Math.floor(Math.max(pal.maxHeightMm-palBaseH,1)/Math.max(fH,1)));
+      bpp=fitL*fitW*ly;
+    }
 
     /* Minimum qty: max of (min order m2, 1 full pallet) */
     const minQtyM2=Math.ceil(globals.minOrderM2/m2);
@@ -585,7 +594,7 @@ Return ONLY a JSON array, no text, no explanation:
 
     const pnL=evalPanels(fefco.panels_l,L,W,H,comp,glueFlap),pnW=evalPanels(fefco.panels_w,L,W,H,comp,glueFlap);
     return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:fH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optDown,optUp,cDown,cUp,availMachines};
-  },[c,cardTypes,machines,printLocs,globals,transport,pallets,fefcoModels]);
+  },[c,cardTypes,machines,printLocs,globals,transport,pallets,fefcoModels,palletOverflow,qpb]);
 
   /* Auto-fallback: se a máquina seleccionada não está em availMachines, escolher a primeira disponível */
   useEffect(()=>{
