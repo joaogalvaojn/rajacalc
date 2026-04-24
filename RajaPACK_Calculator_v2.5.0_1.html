@@ -291,6 +291,41 @@ function DataTable({rows,setRows,cols,idKey,onSaveRow,onDeleteRow}){
   </div>);
 }
 
+/* ============ MACHINE CARD TYPES PANEL (v2.5) ============ */
+/* Matriz simples: máquinas × card_types com checkboxes. Toggle = INSERT ou DELETE na junction. */
+function MachineCardTypesPanel({machines,cardTypes,setMachines,tk,setSaveStatus}){
+  const toggle=(machineId,cardTypeId)=>{
+    if(!tk)return;
+    const m=machines.find(x=>x.machineId===machineId);if(!m)return;
+    const has=(m.cardTypes||[]).includes(cardTypeId);
+    setSaveStatus("saving");
+    const url=SUPABASE_URL+"/rest/v1/machine_card_types";
+    const body=JSON.stringify({machine_id:machineId,card_type_id:cardTypeId});
+    const headers=sbH(tk);
+    const req=has
+      ? fetch(url+"?machine_id=eq."+encodeURIComponent(machineId)+"&card_type_id=eq."+encodeURIComponent(cardTypeId),{method:"DELETE",headers})
+      : fetch(url,{method:"POST",headers:{...headers,"Prefer":"resolution=merge-duplicates"},body});
+    req.then(r=>{
+      if(!r.ok)throw r;
+      setMachines(prev=>prev.map(x=>x.machineId===machineId?{...x,cardTypes:has?(x.cardTypes||[]).filter(id=>id!==cardTypeId):[...(x.cardTypes||[]),cardTypeId]}:x));
+      setSaveStatus("saved");setTimeout(()=>setSaveStatus(""),1500);
+    }).catch(()=>{setSaveStatus("error");setTimeout(()=>setSaveStatus(""),2500);});
+  };
+  const activeCT=cardTypes.filter(ct=>ct.active!==false&&ct.active!=="false");
+  return(<div style={{marginTop:18,background:"#fff",border:"1px solid #e5e7eb",borderRadius:6,overflow:"auto"}}>
+    <div style={{padding:"10px 14px",borderBottom:"1px solid #e5e7eb",fontWeight:700,fontSize:13,color:"#374151"}}>Cartões aceites por máquina <span style={{fontWeight:400,color:"#6b7280",fontSize:11}}>— vazio = aceita todos</span></div>
+    <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
+      <thead><tr><th style={{padding:"8px 10px",textAlign:"left",borderBottom:"1px solid #e5e7eb",background:"#f9fafb",fontSize:11,color:"#6b7280",fontWeight:700}}>Máquina</th>{activeCT.map(ct=><th key={ct.cardTypeId} style={{padding:"8px 6px",textAlign:"center",borderBottom:"1px solid #e5e7eb",background:"#f9fafb",fontSize:10,color:"#6b7280",fontWeight:700,whiteSpace:"nowrap"}}>{ct.cardTypeId}<br/>{ct.flute}</th>)}</tr></thead>
+      <tbody>{machines.map(m=><tr key={m.machineId}>
+        <td style={{padding:"8px 10px",borderBottom:"1px solid #f3f4f6",fontWeight:600}}>{m.name} <span style={{color:"#9ca3af",fontWeight:400}}>({m.machineId})</span></td>
+        {activeCT.map(ct=><td key={ct.cardTypeId} style={{padding:"4px 6px",textAlign:"center",borderBottom:"1px solid #f3f4f6"}}>
+          <input type="checkbox" checked={(m.cardTypes||[]).includes(ct.cardTypeId)} onChange={()=>toggle(m.machineId,ct.cardTypeId)} style={{cursor:"pointer"}}/>
+        </td>)}
+      </tr>)}</tbody>
+    </table>
+  </div>);
+}
+
 /* ============ MAIN APP ============ */
 function App(){
   /* Sessão persistida em localStorage com auto-refresh — sobrevive até o refresh_token expirar (semanas).
