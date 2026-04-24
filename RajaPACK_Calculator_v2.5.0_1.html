@@ -353,7 +353,7 @@ function App(){
   const[globals,setGlobals]=useState(D_GL);
   const[pallets,setPallets]=useState(D_PA);
   const[fefcoModels,setFefcoModels]=useState(D_FM);
-  const[c,setC]=useState({cardTypeId:"75",fefcoId:"201",length:300,width:200,height:150,quantity:500,printLocCode:"13",numColors:2,colorAreas:[0,0],district:"Lisboa",machineId:"M2",palletTypeId:"EUR",notes:""});
+  const[c,setC]=useState({cardTypeId:"75",fefcoId:"201",length:300,width:200,height:150,quantity:500,printLocCode:"00",numColors:0,colorAreas:[],district:"Lisboa",machineId:"M2",palletTypeId:"EUR",notes:""});
   const up=(k,v)=>setC(p=>{
     const next={...p,[k]:v};
     if(k==="numColors"){
