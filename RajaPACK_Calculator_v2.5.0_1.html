@@ -314,9 +314,9 @@ function MachineCardTypesPanel({machines,cardTypes,setMachines,tk,setSaveStatus}
   };
   const activeCT=cardTypes.filter(ct=>ct.active!==false&&ct.active!=="false");
   return(<div style={{marginTop:18,background:"#fff",border:"1px solid #e5e7eb",borderRadius:6,overflow:"auto"}}>
-    <div style={{padding:"10px 14px",borderBottom:"1px solid #e5e7eb",fontWeight:700,fontSize:13,color:"#374151"}}>Cartões aceites por máquina <span style={{fontWeight:400,color:"#6b7280",fontSize:11}}>— vazio = aceita todos</span></div>
+    <div style={{padding:"10px 14px",borderBottom:"1px solid #e5e7eb",fontWeight:700,fontSize:13,color:"#374151"}}>Cards accepted per machine <span style={{fontWeight:400,color:"#6b7280",fontSize:11}}>— empty = accepts all</span></div>
     <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
-      <thead><tr><th style={{padding:"8px 10px",textAlign:"left",borderBottom:"1px solid #e5e7eb",background:"#f9fafb",fontSize:11,color:"#6b7280",fontWeight:700}}>Máquina</th>{activeCT.map(ct=><th key={ct.cardTypeId} style={{padding:"8px 6px",textAlign:"center",borderBottom:"1px solid #e5e7eb",background:"#f9fafb",fontSize:10,color:"#6b7280",fontWeight:700,whiteSpace:"nowrap"}}>{ct.cardTypeId}<br/>{ct.flute}</th>)}</tr></thead>
+      <thead><tr><th style={{padding:"8px 10px",textAlign:"left",borderBottom:"1px solid #e5e7eb",background:"#f9fafb",fontSize:11,color:"#6b7280",fontWeight:700}}>Machine</th>{activeCT.map(ct=><th key={ct.cardTypeId} style={{padding:"8px 6px",textAlign:"center",borderBottom:"1px solid #e5e7eb",background:"#f9fafb",fontSize:10,color:"#6b7280",fontWeight:700,whiteSpace:"nowrap"}}>{ct.cardTypeId}<br/>{ct.flute}</th>)}</tr></thead>
       <tbody>{machines.map(m=><tr key={m.machineId}>
         <td style={{padding:"8px 10px",borderBottom:"1px solid #f3f4f6",fontWeight:600}}>{m.name} <span style={{color:"#9ca3af",fontWeight:400}}>({m.machineId})</span></td>
         {activeCT.map(ct=><td key={ct.cardTypeId} style={{padding:"4px 6px",textAlign:"center",borderBottom:"1px solid #f3f4f6"}}>
@@ -380,10 +380,10 @@ function App(){
   const tryLogin=()=>{
     setLoginLoading(true);setLoginErr("");
     sbAuth.signIn(loginEmail.trim(),loginPw).then(data=>{
-      if(data.error||!data.access_token){setLoginErr(data.error_description||data.msg||"Email ou password incorretos");setLoginLoading(false);return;}
+      if(data.error||!data.access_token){setLoginErr(data.error_description||data.msg||"Invalid email or password");setLoginLoading(false);return;}
       try{localStorage.setItem("rajapack_session",JSON.stringify(data));}catch(e){}
       setSession(data);setLoginOpen(false);setLoginEmail("");setLoginPw("");setLoginLoading(false);
-    }).catch(()=>{setLoginErr("Erro de ligacao ao servidor");setLoginLoading(false);});
+    }).catch(()=>{setLoginErr("Server connection error");setLoginLoading(false);});
   };
   const logout=()=>{
     if(tk)sbAuth.signOut(tk);
@@ -545,15 +545,15 @@ Return ONLY a JSON array, no text, no explanation:
 
   /* Create user */
   const createUser=()=>{
-    if(!newUser.email||!newUser.password){setNuErr("Preencha email e password");return;}
+    if(!newUser.email||!newUser.password){setNuErr("Fill in email and password");return;}
     setNuErr("");setNuOk("");
     sbAuth.signUp(newUser.email.trim(),newUser.password,{display_name:newUser.displayName}).then(data=>{
-      if(data.error||(!data.id&&!data.user)){setNuErr(data.msg||data.error_description||"Erro ao criar");return;}
+      if(data.error||(!data.id&&!data.user)){setNuErr(data.msg||data.error_description||"Error creating user");return;}
       const uid=data.id||data.user?.id;
       sbFrom("user_roles").upsert(tk,[{user_id:uid,role:newUser.role,display_name:newUser.displayName}]).then(()=>{
-        setNuOk("Utilizador criado: "+newUser.email);setNewUser({email:"",password:"",displayName:"",role:"user"});loadUsers();
-      }).catch(()=>{setNuOk("User criado mas role nao atribuido");loadUsers();});
-    }).catch(()=>setNuErr("Erro de ligacao"));
+        setNuOk("User created: "+newUser.email);setNewUser({email:"",password:"",displayName:"",role:"user"});loadUsers();
+      }).catch(()=>{setNuOk("User created but role not assigned");loadUsers();});
+    }).catch(()=>setNuErr("Connection error"));
   };
 
   /* Pricing */
@@ -682,7 +682,7 @@ Return ONLY a JSON array, no text, no explanation:
     const pl=printLocs.find(p=>p.code===c.printLocCode)||{};
     const mc=machines.find(m=>m.machineId===c.machineId)||{};
     const tr=transport.find(t=>t.district===c.district)||{};
-    const userPart=dispName||(session?.user?.email||"sem login");
+    const userPart=dispName||(session?.user?.email||"no session");
     const dateStr=new Date().toLocaleString("pt-PT");
     const ovfPct=(palletOverflow*100).toFixed(0)+"%";
     const areasHtml=(c.colorAreas||[]).slice(0,parseInt(c.numColors)||0).map((a,i)=>'<tr><td style="color:#6b7280;padding:1px 0;">Cor '+(i+1)+'</td><td style="font-weight:600;text-align:right;">'+(+a||0).toFixed(0)+' cm²</td></tr>').join("");
@@ -704,7 +704,7 @@ Return ONLY a JSON array, no text, no explanation:
         '<div style="color:#374151;font-size:11px;text-align:right;">'+userPart+'<br/><span style="color:#9ca3af;">'+dateStr+' &nbsp;|&nbsp; '+BUILD_VERSION+'</span></div>'+
       '</div>'+
       '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:10px;flex-shrink:0;">'+
-        colWrap(colHd("Box (medidas interiores)")+'<table style="width:100%;font-size:10px;border-collapse:collapse;">'+
+        colWrap(colHd("Box (inner dimensions)")+'<table style="width:100%;font-size:10px;border-collapse:collapse;">'+
           row("FEFCO",fefco.id?fefco.id+" — "+(fefco.name||""):"—")+
           row("Cardboard",ct.name?ct.name+" ("+(ct.flute||"")+")":"—")+
           row("Length",(c.length||0)+" mm")+row("Width",(c.width||0)+" mm")+row("Height",(c.height||0)+" mm")+
@@ -722,9 +722,9 @@ Return ONLY a JSON array, no text, no explanation:
           row("District",c.district?c.district+" — "+EUR(tr.cost||0):"—")+
           row("Pallet",pal.name?pal.name+" ("+pal.lengthMm+"×"+pal.widthMm+")":"—")+
           row("Overflow",ovfPct)+
-          row("QPB",qpb===0?"sem agrupamento":qpb)+
-          row("Paletes",pricing.palNeeded+" ("+(pricing.canStack?"2 pal/carga":"1 pal/carga")+")")+
-          row("Cargas",pricing.numLoads)+
+          row("QPB",qpb===0?"no bundling":qpb)+
+          row("Pallets",pricing.palNeeded+" ("+(pricing.canStack?"2 pal/load":"1 pal/load")+")")+
+          row("Loads",pricing.numLoads)+
         '</table>')+
       '</div>'+
       '<div style="background:#fff;border:1px solid #dbe4f0;border-radius:4px;padding:8px 12px;margin-bottom:10px;flex-shrink:0;">'+
@@ -737,7 +737,7 @@ Return ONLY a JSON array, no text, no explanation:
           row("Printing ("+EUR4(pricing.printRate)+"/u × "+pricing.qty+")",EUR(pricing.printTotal))+
           row("Tooling ("+(c.numColors||0)+" cliches, "+pricing.totalPrintArea.toFixed(0)+" cm²)",EUR(pricing.tooling))+
           row("Production",EUR(pricing.prodTotal))+
-          row("Paletes ("+pricing.palNeeded+" × "+EUR(pal.price||0)+")",EUR(pricing.palletsCost))+
+          row("Pallets ("+pricing.palNeeded+" × "+EUR(pal.price||0)+")",EUR(pricing.palletsCost))+
           row("Transporte ("+pricing.numLoads+" × "+EUR(pricing.costPerLoad)+")",EUR(pricing.transCost))+
           '<tr><td style="padding:5px 0 0;border-top:1.5px solid #0076CE;font-weight:700;font-size:11px;">TOTAL</td><td style="padding:5px 0 0;border-top:1.5px solid #0076CE;font-weight:900;text-align:right;font-size:12px;">'+EUR(pricing.total)+'</td></tr>'+
           '<tr><td style="padding:2px 0;color:#6b7280;font-size:10px;">Unit Price</td><td style="text-align:right;font-weight:700;font-family:monospace;font-size:11px;">'+EUR4(pricing.unit)+'</td></tr>'+
@@ -792,11 +792,11 @@ Return ONLY a JSON array, no text, no explanation:
           <span style={{fontWeight:500,fontSize:13,color:T.t3,letterSpacing:"0.07em",textTransform:"uppercase"}}>Price Calculator</span>
         </div>
         <div style={{display:"flex",gap:10,alignItems:"center",position:"relative"}}>
-          {session&&page==="calc"&&<button onClick={exportPDF} disabled={!pricing||pdfBusy} title={!pricing?"Preenche o formulário primeiro":(pdfBusy?"A gerar...":"Exportar PDF")} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"6px 12px",borderRadius:3,border:"1px solid rgba(255,255,255,0.25)",background:"transparent",color:"#fff",fontSize:11,fontWeight:600,cursor:(!pricing||pdfBusy)?"not-allowed":"pointer",opacity:(!pricing||pdfBusy)?0.5:1}}>{pdfBusy?"A gerar...":"📄 PDF"}</button>}
+          {session&&page==="calc"&&<button onClick={exportPDF} disabled={!pricing||pdfBusy} title={!pricing?"Fill in the form first":(pdfBusy?"Generating...":"Export PDF")} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"6px 12px",borderRadius:3,border:"1px solid rgba(255,255,255,0.25)",background:"transparent",color:"#fff",fontSize:11,fontWeight:600,cursor:(!pricing||pdfBusy)?"not-allowed":"pointer",opacity:(!pricing||pdfBusy)?0.5:1}}>{pdfBusy?"Generating...":"📄 PDF"}</button>}
           <span style={{fontSize:10,color:T.t4,fontFamily:"monospace",letterSpacing:"0.03em"}}>{BUILD_VERSION}</span>
-          {saveStatus==="saving"&&<span style={{fontSize:11,color:T.warn}}>A guardar...</span>}
-          {saveStatus==="saved"&&<span style={{fontSize:11,color:T.ok}}>Guardado!</span>}
-          {saveStatus==="error"&&<span style={{fontSize:11,color:T.err}}>Erro</span>}
+          {saveStatus==="saving"&&<span style={{fontSize:11,color:T.warn}}>Saving...</span>}
+          {saveStatus==="saved"&&<span style={{fontSize:11,color:T.ok}}>Saved!</span>}
+          {saveStatus==="error"&&<span style={{fontSize:11,color:T.err}}>Error</span>}
           {!session?
             <button onClick={()=>{setLoginOpen(!loginOpen);setLoginErr("");}} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"7px 18px",borderRadius:3,border:"1.5px solid "+T.pri,background:"transparent",color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>Login</button>
           :
@@ -805,20 +805,20 @@ Return ONLY a JSON array, no text, no explanation:
           {loginOpen&&<div style={{position:"absolute",top:42,right:0,background:T.white,border:"1px solid "+T.bdr,borderRadius:6,padding:20,width:280,boxShadow:"0 12px 40px rgba(0,0,0,0.25)",zIndex:200}}>
             {!session?<div>
               <div style={{fontWeight:700,fontSize:15,color:T.dark,marginBottom:4}}>Login</div>
-              <div style={{color:T.t3,fontSize:11,marginBottom:14}}>Introduza as suas credenciais</div>
+              <div style={{color:T.t3,fontSize:11,marginBottom:14}}>Enter your credentials</div>
               <div style={{marginBottom:8}}><div style={{...lbS,marginBottom:3}}>Email</div><input style={{...inS,fontSize:14}} type="email" placeholder="email@empresa.pt" value={loginEmail} onChange={e=>setLoginEmail(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")tryLogin();}} autoFocus/></div>
               <div style={{marginBottom:8}}><div style={{...lbS,marginBottom:3}}>Password</div><input style={{...inS,fontSize:14}} type="password" placeholder="Password" value={loginPw} onChange={e=>setLoginPw(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")tryLogin();}}/></div>
               {loginErr&&<div style={{color:T.err,fontSize:11,marginBottom:8,textAlign:"center"}}>{loginErr}</div>}
-              <button onClick={tryLogin} disabled={loginLoading} style={{...btnS("pri"),width:"100%",justifyContent:"center",padding:"10px 16px",opacity:loginLoading?0.6:1}}>{loginLoading?"A entrar...":"Entrar"}</button>
+              <button onClick={tryLogin} disabled={loginLoading} style={{...btnS("pri"),width:"100%",justifyContent:"center",padding:"10px 16px",opacity:loginLoading?0.6:1}}>{loginLoading?"Signing in...":"Sign In"}</button>
             </div>:<div>
               <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:12}}>
                 <div style={{width:32,height:32,borderRadius:"50%",background:T.pri,display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontWeight:700,fontSize:14}}>{(dispName||session.user.email)[0].toUpperCase()}</div>
                 <div><div style={{fontWeight:700,fontSize:14,color:T.dark}}>{dispName||session.user.email}</div><div style={{fontSize:11,color:T.t3}}>{session.user.email}</div></div>
                 <div style={{marginLeft:"auto"}}><Badge text={RL[role]||role} color={RC[role]||"ok"}/></div>
               </div>
-              <button onClick={()=>{setPage("calc");setLoginOpen(false);}} style={{...btnS("pri"),width:"100%",justifyContent:"center",padding:"9px 16px",marginBottom:6}}>Calculadora</button>
+              <button onClick={()=>{setPage("calc");setLoginOpen(false);}} style={{...btnS("pri"),width:"100%",justifyContent:"center",padding:"9px 16px",marginBottom:6}}>Calculator</button>
               {isAdmin&&<button onClick={()=>{setPage("admin");setLoginOpen(false);}} style={{...btnS("out"),width:"100%",justifyContent:"center",padding:"9px 16px",marginBottom:6}}>Admin Panel</button>}
-              {canManageUsers&&<button onClick={()=>{setPage("users");setLoginOpen(false);}} style={{...btnS("out"),width:"100%",justifyContent:"center",padding:"9px 16px",marginBottom:6}}>Gerir Utilizadores</button>}
+              {canManageUsers&&<button onClick={()=>{setPage("users");setLoginOpen(false);}} style={{...btnS("out"),width:"100%",justifyContent:"center",padding:"9px 16px",marginBottom:6}}>Manage Users</button>}
               <button onClick={()=>{logout();setLoginOpen(false);}} style={{...btnS("out"),width:"100%",justifyContent:"center",padding:"9px 16px",color:T.err,borderColor:T.err}}>Logout</button>
             </div>}
           </div>}
@@ -827,23 +827,23 @@ Return ONLY a JSON array, no text, no explanation:
       {/* TOOLBAR */}
       <div style={{height:50,background:T.white,borderBottom:"1px solid "+T.bdr,display:"flex",alignItems:"center",gap:10,padding:"0 24px",position:"sticky",top:56,zIndex:99}}>
         <span style={{fontWeight:700,fontSize:20,color:T.dark}}>RajaPACK</span>
-        <span style={{fontSize:13,color:T.t3,flex:1}}>{page==="users"?"Gestao de Utilizadores":page==="admin"?"Admin Panel":"Corrugated Box Quotation - "+fefcoModels.filter(m=>m.active!==false&&m.active!=="false").length+" FEFCO models"}</span>
-        {page!=="calc"&&session&&<button onClick={()=>setPage("calc")} style={btnS("out")}>Calculadora</button>}
-        {page==="admin"&&isAdmin&&saveStatus===""&&<span style={{fontSize:11,color:T.ok}}>Auto-save ativo</span>}
+        <span style={{fontSize:13,color:T.t3,flex:1}}>{page==="users"?"User Management":page==="admin"?"Admin Panel":"Corrugated Box Quotation - "+fefcoModels.filter(m=>m.active!==false&&m.active!=="false").length+" FEFCO models"}</span>
+        {page!=="calc"&&session&&<button onClick={()=>setPage("calc")} style={btnS("out")}>Calculator</button>}
+        {page==="admin"&&isAdmin&&saveStatus===""&&<span style={{fontSize:11,color:T.ok}}>Auto-save active</span>}
       </div>
 
       {/* NO SESSION */}
       {!session?<div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"calc(100vh - 106px)"}}><div style={{textAlign:"center",padding:40}}>
         <div style={{fontSize:48,opacity:0.15,marginBottom:12}}>📦</div>
         <div style={{fontWeight:700,fontSize:18,color:T.t2,marginBottom:8}}>RajaPACK Price Calculator</div>
-        <div style={{color:T.t3,fontSize:14,marginBottom:20}}>Faca login para aceder</div>
+        <div style={{color:T.t3,fontSize:14,marginBottom:20}}>Sign in to access</div>
         <button onClick={()=>{setLoginOpen(true);setLoginErr("");}} style={{...btnS("pri"),padding:"12px 32px",fontSize:15}}>Login</button>
       </div></div>:
       <div style={{display:"flex",minHeight:"calc(100vh - 106px)"}}>
         {/* CALC */}
         {page==="calc"&&<div id="pdfRoot" style={{display:"flex",flex:1}}>
           <div style={{width:300,flexShrink:0,background:T.white,borderRight:"1px solid "+T.bdr,overflowY:"auto",padding:"14px 16px"}}>
-            <div style={{...lbS,marginBottom:12}}>Box Specification (medidas interiores)</div>
+            <div style={{...lbS,marginBottom:12}}>Box Specification (inner dimensions)</div>
             <div style={{marginBottom:10}}><div style={lbS}>FEFCO Model</div><select style={{...inS,fontWeight:700,color:T.priD}} value={c.fefcoId} onChange={e=>{up("fefcoId",e.target.value);setAiLayout(null);}}>{fefcoModels.filter(m=>m.active!==false&&m.active!=="false").map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
             <div style={{marginBottom:10}}><div style={lbS}>Cardboard Type</div><select style={inS} value={c.cardTypeId} onChange={e=>up("cardTypeId",e.target.value)}>{cardTypes.filter(ct=>ct.active!==false&&ct.active!=="false").map(ct=><option key={ct.cardTypeId} value={ct.cardTypeId}>{ct.name} - {ct.flute} ({ct.thicknessMm}mm)</option>)}</select></div>
             {[["Length (mm)","length"],["Width (mm)","width"],["Height (mm)","height"],["Quantity","quantity"]].map(([lb,ky])=><div key={ky} style={{marginBottom:8}}><div style={lbS}>{lb}</div><input style={inS} type="number" min="1" value={c[ky]} onChange={e=>up(ky,e.target.value)}/></div>)}
@@ -855,57 +855,57 @@ Return ONLY a JSON array, no text, no explanation:
               const nC=parseInt(c.numColors)||0;
               const empties=nC>0?(c.colorAreas||[]).slice(0,nC).map((a,i)=>({i,empty:!(+a>0)})).filter(x=>x.empty):[];
               return <div style={{marginBottom:8,background:"#f8faff",border:"1px solid "+T.bdr2,borderRadius:3,padding:"8px 10px"}}>
-                <div style={{...lbS,marginBottom:6,fontSize:10}}>Area por cliche (cm2)</div>
+                <div style={{...lbS,marginBottom:6,fontSize:10}}>Area per cliche (cm²)</div>
                 <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(90px,1fr))",gap:6}}>
                   {(c.colorAreas||[]).map((a,i)=>{
                     const isEmpty=i<nC&&!(+a>0);
                     return <div key={i}>
-                      <div style={{fontSize:9,color:isEmpty?T.err:T.t4,marginBottom:2,fontWeight:isEmpty?700:400}}>Cor {i+1}{isEmpty?" *":""}</div>
+                      <div style={{fontSize:9,color:isEmpty?T.err:T.t4,marginBottom:2,fontWeight:isEmpty?700:400}}>Color {i+1}{isEmpty?" *":""}</div>
                       <input style={{...inS,padding:"6px 8px",fontSize:12,fontFamily:"monospace",borderColor:isEmpty?T.err:T.bdr}} type="number" min="0" step="1" value={a||""} placeholder="0" onChange={e=>upColor(i,e.target.value)}/>
                     </div>;
                   })}
                 </div>
                 {empties.length>0
-                  ? <div style={{fontSize:10,color:T.err,marginTop:4,fontWeight:600}}>⚠ Preenche a área de cada cliche (faltam {empties.length} de {nC}). O preço só calcula com todas as áreas &gt; 0.</div>
+                  ? <div style={{fontSize:10,color:T.err,marginTop:4,fontWeight:600}}>⚠ Fill in the area for each cliche ({empties.length} of {nC} missing). Pricing requires all areas &gt; 0.</div>
                   : (c.colorAreas||[]).some(a=>a>0)&&<div style={{fontSize:10,color:T.t3,marginTop:4}}>Total: <strong>{(c.colorAreas||[]).reduce((s,a)=>s+(a||0),0).toFixed(0)} cm2</strong> ({c.numColors} cliches)</div>}
               </div>;
             })()}
-            <div style={{marginBottom:8}}><div style={lbS}>Machine</div><select style={inS} value={c.machineId} onChange={e=>up("machineId",e.target.value)}>{(pricing?.availMachines||machines).map(m=><option key={m.machineId} value={m.machineId}>{m.name} ({m.flexoSize})</option>)}</select>{pricing&&pricing.availMachines&&pricing.availMachines.length>0&&!pricing.availMachines.find(m=>m.machineId===c.machineId)&&<div style={{fontSize:10,color:T.warn,marginTop:4,fontWeight:600}}>⚠ Máquina ajustada automaticamente (não compatível com a chapa)</div>}</div>
+            <div style={{marginBottom:8}}><div style={lbS}>Machine</div><select style={inS} value={c.machineId} onChange={e=>up("machineId",e.target.value)}>{(pricing?.availMachines||machines).map(m=><option key={m.machineId} value={m.machineId}>{m.name} ({m.flexoSize})</option>)}</select>{pricing&&pricing.availMachines&&pricing.availMachines.length>0&&!pricing.availMachines.find(m=>m.machineId===c.machineId)&&<div style={{fontSize:10,color:T.warn,marginTop:4,fontWeight:600}}>⚠ Machine auto-adjusted (not compatible with sheet)</div>}</div>
             <div style={{borderTop:"1px solid "+T.bdr2,paddingTop:12,marginTop:6}}/>
             <div style={{...lbS,marginBottom:10}}>Delivery</div>
             <div style={{marginBottom:8}}><div style={lbS}>District</div><select style={inS} value={c.district} onChange={e=>up("district",e.target.value)}>{transport.map(t=><option key={t.district} value={t.district}>{t.district} - {EUR(t.cost)}</option>)}</select></div>
             <div style={{marginBottom:8}}><div style={lbS}>Pallet</div><select style={inS} value={c.palletTypeId} onChange={e=>{up("palletTypeId",e.target.value);setAiLayout(null);}}>{pallets.filter(p=>p.active!==false&&p.active!=="false").map(p=><option key={p.palletTypeId} value={p.palletTypeId}>{p.name} ({p.lengthMm}x{p.widthMm})</option>)}</select></div>
             <div style={{marginBottom:8}}>
-              <div style={lbS}>Excesso de palete</div>
+              <div style={lbS}>Pallet overflow</div>
               <div style={{display:"flex",gap:6}}>
                 {[{v:0,l:"0%"},{v:0.05,l:"5%"},{v:0.10,l:"10%"}].map(o=><label key={o.v} style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:4,padding:"6px 4px",border:"1px solid "+(palletOverflow===o.v?T.pri:T.bdr),borderRadius:3,background:palletOverflow===o.v?"#eef4ff":T.white,cursor:"pointer",fontSize:12,fontWeight:600,color:palletOverflow===o.v?T.priD:T.t2}}><input type="radio" name="palovf" checked={palletOverflow===o.v} onChange={()=>setPalletOverflow(o.v)} style={{margin:0}}/>{o.l}</label>)}
               </div>
-              <div style={{fontSize:10,color:T.t4,marginTop:4}}>Excesso permitido por lado relativo à palete.</div>
+              <div style={{fontSize:10,color:T.t4,marginTop:4}}>Allowed overflow per side relative to the pallet.</div>
             </div>
             <div style={{marginBottom:8}}>
               <div style={lbS}>Quantity Per Bundle</div>
               <input style={inS} type="number" min="0" step="1" value={qpb} onChange={e=>setQpb(Math.max(0,parseInt(e.target.value)||0))}/>
-              <div style={{fontSize:10,color:T.t4,marginTop:4}}>0 = sem agrupamento. &gt;0 = caixas por bundle, qty arredondada para múltiplo.</div>
+              <div style={{fontSize:10,color:T.t4,marginTop:4}}>0 = no bundling. &gt;0 = boxes per bundle, qty rounded to multiple.</div>
             </div>
           </div>
           <div style={{flex:1,overflow:"auto",padding:"16px 20px"}}>
             {pricing&&<div style={cardSt}><div style={cardHd}><SecTitle text={"Sheet: FEFCO "+selFefco.id}/><div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}><Badge text={pricing.sheetL+" x "+pricing.sheetW+" mm"} color="pri"/><Badge text={pricing.m2.toFixed(4)+" m2/sheet"} color="pri"/><Badge text={"Min: "+pricing.minQty+" pcs"} color="warn"/></div></div><div style={{...cardBd,background:"#fafcff"}}><SheetSVG sheetL={pricing.sheetL} sheetW={pricing.sheetW} panelsL={pricing.panelsL} panelsW={pricing.panelsW} printCode={c.printLocCode} modelId={selFefco.id} printZones={selFefco.print_zones} printSize={(printLocs.find(p=>p.code===c.printLocCode)||{}).size}/></div></div>}
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
               {pricing&&<div style={cardSt}><div style={cardHd}><SecTitle text="Price Breakdown"/><span style={{fontSize:20,fontWeight:900,color:T.priD}}>{EUR(pricing.total)}</span></div><div style={{padding:0}}>
-                {pricing.availMachines&&pricing.availMachines.length===0&&<div style={{background:"#fef2f2",padding:"10px 14px",borderBottom:"1px solid #fecaca",fontSize:13,color:T.err,fontWeight:600}}>⛔ Nenhuma máquina disponível para chapa de {pricing.sheetL}×{pricing.sheetW} mm</div>}
+                {pricing.availMachines&&pricing.availMachines.length===0&&<div style={{background:"#fef2f2",padding:"10px 14px",borderBottom:"1px solid #fecaca",fontSize:13,color:T.err,fontWeight:600}}>⛔ No machine available for sheet of {pricing.sheetL}×{pricing.sheetW} mm</div>}
                 {pricing.qty!==pricing.reqQty&&<div style={{background:"#fffbeb",padding:"8px 14px",borderBottom:"1px solid #fde68a",fontSize:12,color:"#92400e"}}>Pedido: {pricing.reqQty} → Ajustado para <strong>{pricing.qty}</strong> (paletes completas, min {pricing.minQty})</div>}
-                <BDRow label={"Quantidade"} value={pricing.qty+" pcs ("+pricing.palNeeded+" pal.)"}/>
+                <BDRow label={"Quantity"} value={pricing.qty+" pcs ("+pricing.palNeeded+" pal.)"}/>
                 <BDRow label={"Material ("+pricing.m2.toFixed(3)+"m2 x "+EUR(pricing.ct.pricePerM2)+"/m2 x "+pricing.qty+")"} value={EUR(pricing.matTotal)}/>
                 <BDRow label={"Printing ("+EUR4(pricing.printRate)+"/u x "+pricing.qty+")"} value={EUR(pricing.printTotal)}/>
                 <BDRow label={"Tooling ("+c.numColors+" cliches, "+pricing.totalPrintArea.toFixed(0)+" cm2 x "+EUR(globals.toolingCostPerCm2)+"/cm2)"} value={EUR(pricing.tooling)}/>
                 <BDRow label="Production" value={EUR(pricing.prodTotal)}/>
-                <BDRow label={"Paletes ("+pricing.palNeeded+" x "+EUR(pricing.pal?.price||0)+")"} value={EUR(pricing.palletsCost)}/>
-                <BDRow label={"Transporte "+c.district+" ("+pricing.numLoads+" carga"+(pricing.numLoads>1?"s":"")+" x "+EUR(pricing.costPerLoad)+(pricing.canStack?" - 2 pal/carga":" - 1 pal/carga")+")"} value={EUR(pricing.transCost)}/>
+                <BDRow label={"Pallets ("+pricing.palNeeded+" x "+EUR(pricing.pal?.price||0)+")"} value={EUR(pricing.palletsCost)}/>
+                <BDRow label={"Transport "+c.district+" ("+pricing.numLoads+" load"+(pricing.numLoads>1?"s":"")+" x "+EUR(pricing.costPerLoad)+(pricing.canStack?" - 2 pal/load":" - 1 pal/load")+")"} value={EUR(pricing.transCost)}/>
                 <BDRow label="TOTAL" value={EUR(pricing.total)} total/>
                 <div style={{display:"flex",justifyContent:"space-between",padding:"10px 14px"}}><span style={{color:T.t3,fontSize:13,fontWeight:600}}>Unit Price</span><span style={{fontFamily:"monospace",fontSize:18,fontWeight:700,color:T.dark}}>{EUR4(pricing.unit)}</span></div>
-                {pricing.pal&&<div style={{padding:"6px 14px 10px",fontSize:10,color:T.t4}}>Alt. palete: {pricing.palTotalH}mm | Max camiao: {globals.maxTruckHeightMm}mm | {pricing.canStack?"Sobrepoe 2":"1 por carga"}</div>}
+                {pricing.pal&&<div style={{padding:"6px 14px 10px",fontSize:10,color:T.t4}}>Pallet H: {pricing.palTotalH}mm | Truck max: {globals.maxTruckHeightMm}mm | {pricing.canStack?"Stack 2":"1 per load"}</div>}
                 {pricing.bpp>0&&(pricing.optDown!==pricing.qty||pricing.optUpVisible)&&<div style={{background:"#f0fdf4",borderTop:"2px solid "+T.ok,padding:"12px 14px"}}>
-                  <div style={{fontSize:11,fontWeight:700,color:T.ok,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:8}}>Outras quantidades (paletes completas)</div>
+                  <div style={{fontSize:11,fontWeight:700,color:T.ok,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:8}}>Other quantities (full pallets)</div>
                   <div style={{display:"grid",gridTemplateColumns:pricing.optUpVisible?"1fr 1fr":"1fr",gap:8,marginBottom:4}}>
                     <div style={{background:"#fff",border:"1px solid #c6f0c6",borderRadius:4,padding:10,textAlign:"center",cursor:"pointer"}} onClick={()=>up("quantity",String(pricing.optDown))}>
                       <div style={{fontSize:18,fontWeight:900,color:T.priD}}>{pricing.cDown.qty}</div>
@@ -918,51 +918,51 @@ Return ONLY a JSON array, no text, no explanation:
                       <div style={{fontSize:13,fontWeight:700,color:T.dark,marginTop:2}}>{EUR(pricing.cUp.total)}</div>
                     </div>}
                   </div>
-                  <div style={{fontSize:10,color:T.t4}}>Clique para selecionar</div>
+                  <div style={{fontSize:10,color:T.t4}}>Click to select</div>
                 </div>}
               </div></div>}
               {pricing&&<div style={cardSt}><div style={cardHd}><SecTitle text="Palletization"/></div><div style={cardBd}><div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10,marginBottom:10}}>{[{n:pricing.bpp,l:"Boxes/Pallet"},{n:pricing.palNeeded,l:"Pallets"},{n:pricing.qty,l:"Total"}].map((s,i)=><div key={i} style={{background:T.bg,border:"1px solid "+T.bdr,borderRadius:4,padding:10,textAlign:"center"}}><div style={{fontSize:22,fontWeight:900,color:T.priD}}>{s.n}</div><div style={{fontSize:9,color:T.t3,marginTop:2,textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:700}}>{s.l}</div></div>)}</div></div></div>}
             </div>
-            {pricing&&pricing.pal&&<div style={cardSt}><div style={cardHd}><SecTitle text="Pallet Layout"/><div style={{display:"flex",gap:8,alignItems:"center"}}><Badge text={(aiLayout?aiLayout.length:pricing.perLayer)+"/layer x "+pricing.layers} color="pri"/>{globals.aiApiKey?<button onClick={optimizePallet} disabled={aiLoading} style={{...btnS("pri"),padding:"6px 14px",fontSize:11,opacity:aiLoading?0.5:1}}>{aiLoading?"A optimizar...":"AI Optimize"}</button>:<span style={{fontSize:10,color:T.t4}}>API Key em Admin &gt; Globals</span>}{aiLayout&&<button onClick={()=>setAiLayout(null)} style={{...btnS("out"),padding:"6px 10px",fontSize:11}}>Reset</button>}</div></div><div style={{...cardBd,background:"#fafcff"}}><PalletSVG fitL={pricing.fitL} fitW={pricing.fitW} layers={pricing.layers} flatL={pricing.flatL} flatW={pricing.flatW} flatH={pricing.flatH} pal={pricing.pal} bpp={pricing.bpp} aiLayout={aiLayout}/></div></div>}
+            {pricing&&pricing.pal&&<div style={cardSt}><div style={cardHd}><SecTitle text="Pallet Layout"/><div style={{display:"flex",gap:8,alignItems:"center"}}><Badge text={(aiLayout?aiLayout.length:pricing.perLayer)+"/layer x "+pricing.layers} color="pri"/>{globals.aiApiKey?<button onClick={optimizePallet} disabled={aiLoading} style={{...btnS("pri"),padding:"6px 14px",fontSize:11,opacity:aiLoading?0.5:1}}>{aiLoading?"Optimizing...":"AI Optimize"}</button>:<span style={{fontSize:10,color:T.t4}}>API Key in Admin &gt; Globals</span>}{aiLayout&&<button onClick={()=>setAiLayout(null)} style={{...btnS("out"),padding:"6px 10px",fontSize:11}}>Reset</button>}</div></div><div style={{...cardBd,background:"#fafcff"}}><PalletSVG fitL={pricing.fitL} fitW={pricing.fitW} layers={pricing.layers} flatL={pricing.flatL} flatW={pricing.flatW} flatH={pricing.flatH} pal={pricing.pal} bpp={pricing.bpp} aiLayout={aiLayout}/></div></div>}
           </div>
         </div>}
 
         {/* ADMIN */}
         {page==="admin"&&isAdmin&&<div style={{flex:1,overflow:"auto",padding:"22px 26px"}}>
           <div style={{display:"flex",gap:4,flexWrap:"wrap",marginBottom:14}}>{["Cardboard","Transport","Machines","Print Locations","FEFCO Models","Globals","Pallets"].map(t=><button key={t} onClick={()=>setAdminTab(t)} style={btnS(adminTab===t?"pri":"out")}>{t}</button>)}</div>
-          {adminTab==="Cardboard"&&<DataTable rows={cardTypes} setRows={setCardTypes} idKey="cardTypeId" onSaveRow={saveCT} onDeleteRow={delCT} cols={[{key:"cardTypeId",label:"ID",def:""},{key:"name",label:"Name",def:""},{key:"flute",label:"Flute",def:"B"},{key:"thicknessMm",label:"Espessura (info)",num:true,def:3},{key:"compensationMm",label:"Compensação (mm)",num:true,def:0},{key:"pricePerM2",label:"Price/m2",num:true,def:0.5,fmt:EUR},{key:"flapOffsetMm",label:"Patilha +/-",num:true,def:0},{key:"active",label:"Ativo",def:true,opts:["true","false"]}]}/>}
+          {adminTab==="Cardboard"&&<DataTable rows={cardTypes} setRows={setCardTypes} idKey="cardTypeId" onSaveRow={saveCT} onDeleteRow={delCT} cols={[{key:"cardTypeId",label:"ID",def:""},{key:"name",label:"Name",def:""},{key:"flute",label:"Flute",def:"B"},{key:"thicknessMm",label:"Thickness (info)",num:true,def:3},{key:"compensationMm",label:"Compensation (mm)",num:true,def:0},{key:"pricePerM2",label:"Price/m2",num:true,def:0.5,fmt:EUR},{key:"flapOffsetMm",label:"Flap +/-",num:true,def:0},{key:"active",label:"Active",def:true,opts:["true","false"]}]}/>}
           {adminTab==="Transport"&&<DataTable rows={transport} setRows={setTransport} idKey="district" onSaveRow={saveTR} onDeleteRow={delTR} cols={[{key:"district",label:"District",def:""},{key:"cost",label:"Cost",num:true,def:25,fmt:EUR}]}/>}
-          {adminTab==="Machines"&&<div><DataTable rows={machines} setRows={setMachines} idKey="machineId" onSaveRow={saveMC} onDeleteRow={delMC} cols={[{key:"machineId",label:"ID",def:""},{key:"name",label:"Name",def:""},{key:"flexoSize",label:"Size",def:"small",opts:["small","medium","large"]},{key:"costPerUnit",label:"Cost/u",num:true,def:0.03,fmt:EUR4},{key:"setupCost",label:"Setup",num:true,def:25,fmt:EUR},{key:"minWidthMm",label:"Placa W min",num:true,def:0},{key:"maxWidthMm",label:"Placa W max",num:true,def:0},{key:"minLengthMm",label:"Placa L min",num:true,def:0},{key:"maxLengthMm",label:"Placa L max",num:true,def:0},{key:"minBoxL",label:"Caixa L min",num:true,def:0},{key:"maxBoxL",label:"Caixa L max",num:true,def:0},{key:"minBoxW",label:"Caixa W min",num:true,def:0},{key:"maxBoxW",label:"Caixa W max",num:true,def:0},{key:"minBoxH",label:"Caixa H min",num:true,def:0},{key:"maxBoxH",label:"Caixa H max",num:true,def:0},{key:"maxColors",label:"Max Cores",num:true,def:0}]}/><div style={{marginTop:8,fontSize:11,color:T.t3}}>0 = sem limite (em qualquer coluna). Cores compara com o input "Colors" no formulário principal.</div><MachineCardTypesPanel machines={machines} cardTypes={cardTypes} setMachines={setMachines} tk={tk} setSaveStatus={setSaveStatus}/></div>}
+          {adminTab==="Machines"&&<div><DataTable rows={machines} setRows={setMachines} idKey="machineId" onSaveRow={saveMC} onDeleteRow={delMC} cols={[{key:"machineId",label:"ID",def:""},{key:"name",label:"Name",def:""},{key:"flexoSize",label:"Size",def:"small",opts:["small","medium","large"]},{key:"costPerUnit",label:"Cost/u",num:true,def:0.03,fmt:EUR4},{key:"setupCost",label:"Setup",num:true,def:25,fmt:EUR},{key:"minWidthMm",label:"Sheet W min",num:true,def:0},{key:"maxWidthMm",label:"Sheet W max",num:true,def:0},{key:"minLengthMm",label:"Sheet L min",num:true,def:0},{key:"maxLengthMm",label:"Sheet L max",num:true,def:0},{key:"minBoxL",label:"Box L min",num:true,def:0},{key:"maxBoxL",label:"Box L max",num:true,def:0},{key:"minBoxW",label:"Box W min",num:true,def:0},{key:"maxBoxW",label:"Box W max",num:true,def:0},{key:"minBoxH",label:"Box H min",num:true,def:0},{key:"maxBoxH",label:"Box H max",num:true,def:0},{key:"maxColors",label:"Max Colors",num:true,def:0}]}/><div style={{marginTop:8,fontSize:11,color:T.t3}}>0 = no limit (any column). Colors compares against the "Colors" input in the main form.</div><MachineCardTypesPanel machines={machines} cardTypes={cardTypes} setMachines={setMachines} tk={tk} setSaveStatus={setSaveStatus}/></div>}
           {adminTab==="Print Locations"&&<DataTable rows={printLocs} setRows={setPrintLocs} idKey="code" onSaveRow={savePL} onDeleteRow={delPL} cols={[{key:"code",label:"Code",def:""},{key:"size",label:"Size",def:"M"},{key:"name",label:"Name",def:""},{key:"small",label:"S",num:true,def:0},{key:"medium",label:"M",num:true,def:0},{key:"large",label:"L",num:true,def:0}]}/>}
           {adminTab==="FEFCO Models"&&<div>
             <DataTable rows={fefcoModels} setRows={setFefcoModels} idKey="id" onSaveRow={saveFM} onDeleteRow={delFM} cols={[
               {key:"id",label:"ID",def:""},
-              {key:"name",label:"Nome",def:""},
-              {key:"glue",label:"Patilha",num:true,def:60},
-              {key:"active",label:"Ativo",def:true,opts:["true","false"]},
+              {key:"name",label:"Name",def:""},
+              {key:"glue",label:"Glue Flap",num:true,def:60},
+              {key:"active",label:"Active",def:true,opts:["true","false"]},
               {key:"formula_sl",label:"Formula SL"},
               {key:"formula_sw",label:"Formula SW"},
-              {key:"panels_l",label:"Paineis L (JSON)"},
-              {key:"panels_w",label:"Paineis W (JSON)"},
+              {key:"panels_l",label:"Panels L (JSON)"},
+              {key:"panels_w",label:"Panels W (JSON)"},
               {key:"print_zones",label:"Print Zones (JSON)"},
             ]}/>
             <div style={{marginTop:12,padding:14,background:"#eef4ff",borderRadius:4,fontSize:11,color:T.t3}}>
-              <strong>Variaveis disponiveis nas formulas:</strong> L (comprimento), W (largura), H (altura), e (compensação cartão), g (patilha = patilha do modelo + patilha do cartão)<br/>
-              <strong>Funcoes:</strong> Math.round(), Math.max(), Math.min(), Math.floor()<br/>
-              <strong>Exemplos formula:</strong> <code>L+W+L+W+g</code> &nbsp; <code>H+Math.round(W/2+e/2)</code><br/>
-              <strong>Paineis JSON:</strong> <code>[{"{"}\"expr\":\"g\",\"n\":\"Glue\"{"}"},{"{"}\"expr\":\"W\",\"n\":\"W\"{"}"},{"{"}\"expr\":\"L\",\"n\":\"L\"{"}"}]</code>
+              <strong>Variables available in formulas:</strong> L (length), W (width), H (height), e (cardboard compensation), g (flap = model flap + card flap)<br/>
+              <strong>Functions:</strong> Math.round(), Math.max(), Math.min(), Math.floor()<br/>
+              <strong>Formula examples:</strong> <code>L+W+L+W+g</code> &nbsp; <code>H+Math.round(W/2+e/2)</code><br/>
+              <strong>Panels JSON:</strong> <code>[{"{"}\"expr\":\"g\",\"n\":\"Glue\"{"}"},{"{"}\"expr\":\"W\",\"n\":\"W\"{"}"},{"{"}\"expr\":\"L\",\"n\":\"L\"{"}"}]</code>
             </div>
             <div style={{marginTop:12,padding:14,background:"#eef4ff",borderRadius:4,fontSize:11,color:T.t3,lineHeight:1.6}}>
-              <strong>Print Zones (JSON)</strong> — define onde aparecem as áreas de impressão (placeholder "LOGO") na chapa.<br/><br/>
-              <strong>Formato:</strong> <code>{"{"}\"&lt;código&gt;\": [{"{"}\"l\":&lt;idx&gt;, \"w\":&lt;idx&gt;{"}"}, ...]{"}"}</code><br/>
-              &nbsp;&nbsp;• <code>&lt;código&gt;</code> = código da tabela Print Locations (ex: <code>"13"</code> = Front)<br/>
-              &nbsp;&nbsp;• <code>l</code> = índice em <code>panels_l</code> (0 = primeiro painel à esquerda)<br/>
-              &nbsp;&nbsp;• <code>w</code> = índice em <code>panels_w</code> (0 = topo)<br/>
-              &nbsp;&nbsp;• Cada <code>{"{"}l,w{"}"}</code> marca um rectângulo onde aparece o "LOGO"<br/><br/>
-              <strong>Wildcard:</strong> <code>"*"</code> no valor → todos os painéis body do modelo. Exclui Glue/G/Pat/Flap/Aba.<br/>
-              &nbsp;&nbsp;Ex: <code>{"{"}\"21\": \"*\"{"}"}</code> → Full Size pinta toda a caixa.<br/><br/>
-              <strong>NULL:</strong> <code>print_zones = null</code> (ou vazio) → desliga overlay para este modelo. Útil para divisórias.<br/><br/>
-              <strong>Exemplo (FEFCO 201, Americano RSC):</strong><br/>
+              <strong>Print Zones (JSON)</strong> — defines where print areas (placeholder "LOGO") appear on the sheet.<br/><br/>
+              <strong>Format:</strong> <code>{"{"}\"&lt;código&gt;\": [{"{"}\"l\":&lt;idx&gt;, \"w\":&lt;idx&gt;{"}"}, ...]{"}"}</code><br/>
+              &nbsp;&nbsp;• <code>&lt;código&gt;</code> = code from Print Locations table (e.g.: <code>"13"</code> = Front)<br/>
+              &nbsp;&nbsp;• <code>l</code> = index in <code>panels_l</code> (0 = leftmost panel)<br/>
+              &nbsp;&nbsp;• <code>w</code> = index in <code>panels_w</code> (0 = top)<br/>
+              &nbsp;&nbsp;• Cada <code>{"{"}l,w{"}"}</code> marks a rectangle where "LOGO" appears<br/><br/>
+              <strong>Wildcard:</strong> <code>"*"</code> as value → all body panels of the model. Excludes Glue/G/Pat/Flap/Aba.<br/>
+              &nbsp;&nbsp;Ex: <code>{"{"}\"21\": \"*\"{"}"}</code> → Full Size paints the entire box.<br/><br/>
+              <strong>NULL:</strong> <code>print_zones = null</code> (or empty) → disables overlay for this model. Useful for dividers.<br/><br/>
+              <strong>Example (FEFCO 201, RSC American):</strong><br/>
               <code>{"{"}\"12\":[{"{"}\"l\":1,\"w\":0{"}"},{"{"}\"l\":2,\"w\":0{"}"},{"{"}\"l\":3,\"w\":0{"}"},{"{"}\"l\":4,\"w\":0{"}"}],\"13\":[{"{"}\"l\":2,\"w\":1{"}"}],\"14\":[{"{"}\"l\":1,\"w\":1{"}"},{"{"}\"l\":3,\"w\":1{"}"}],\"21\":\"*\"{"}"}</code>
             </div>
           </div>}
@@ -970,34 +970,34 @@ Return ONLY a JSON array, no text, no explanation:
             <div style={cardSt}><div style={cardBd}>
               <div style={{marginBottom:14}}><div style={lbS}>Tooling Cost / cm2</div><input style={inS} type="number" step="0.001" value={globals.toolingCostPerCm2} onChange={e=>setGlobals(g=>({...g,toolingCostPerCm2:+e.target.value||0}))} onBlur={saveGL}/></div>
               <div><div style={lbS}>Min Order m2</div><input style={inS} type="number" step="10" value={globals.minOrderM2} onChange={e=>setGlobals(g=>({...g,minOrderM2:+e.target.value||0}))} onBlur={saveGL}/></div>
-              <div style={{marginTop:14}}><div style={lbS}>Altura Max Camiao (mm)</div><input style={inS} type="number" step="100" value={globals.maxTruckHeightMm||2400} onChange={e=>setGlobals(g=>({...g,maxTruckHeightMm:+e.target.value||2400}))} onBlur={saveGL}/><div style={{fontSize:10,color:T.t4,marginTop:4}}>Determina se 2 paletes podem ser sobrepostas no transporte</div></div>
+              <div style={{marginTop:14}}><div style={lbS}>Max Truck Height (mm)</div><input style={inS} type="number" step="100" value={globals.maxTruckHeightMm||2400} onChange={e=>setGlobals(g=>({...g,maxTruckHeightMm:+e.target.value||2400}))} onBlur={saveGL}/><div style={{fontSize:10,color:T.t4,marginTop:4}}>Determines if 2 pallets can be stacked in transport</div></div>
             </div></div>
             {isSuperAdmin&&<div style={cardSt}><div style={{...cardHd,borderBottom:"none"}}><SecTitle text="Anthropic AI"/></div><div style={cardBd}>
               <div style={{marginBottom:6}}><div style={lbS}>API Key (Claude)</div><input style={{...inS,fontFamily:"monospace",fontSize:12}} type="password" placeholder="sk-ant-..." value={globals.aiApiKey||""} onChange={e=>setGlobals(g=>({...g,aiApiKey:e.target.value}))} onBlur={saveGL}/></div>
-              <div style={{fontSize:11,color:T.t3}}>Usada para a funcao AI Optimize na paletizacao. Obtem em <strong>console.anthropic.com</strong>. Guardada na base de dados, visivel apenas para Super Admin.</div>
-              {globals.aiApiKey?<div style={{marginTop:8,display:"flex",alignItems:"center",gap:6}}><div style={{width:8,height:8,borderRadius:"50%",background:T.ok}}/><span style={{fontSize:11,color:T.ok,fontWeight:600}}>API Key configurada</span></div>
-              :<div style={{marginTop:8,display:"flex",alignItems:"center",gap:6}}><div style={{width:8,height:8,borderRadius:"50%",background:T.err}}/><span style={{fontSize:11,color:T.err,fontWeight:600}}>Sem API Key</span></div>}
+              <div style={{fontSize:11,color:T.t3}}>Used by the AI Optimize function for palletization. Get one at <strong>console.anthropic.com</strong>. Stored in the database, visible only to Super Admin.</div>
+              {globals.aiApiKey?<div style={{marginTop:8,display:"flex",alignItems:"center",gap:6}}><div style={{width:8,height:8,borderRadius:"50%",background:T.ok}}/><span style={{fontSize:11,color:T.ok,fontWeight:600}}>API Key configured</span></div>
+              :<div style={{marginTop:8,display:"flex",alignItems:"center",gap:6}}><div style={{width:8,height:8,borderRadius:"50%",background:T.err}}/><span style={{fontSize:11,color:T.err,fontWeight:600}}>No API Key</span></div>}
             </div></div>}
           </div>}
-          {adminTab==="Pallets"&&<DataTable rows={pallets} setRows={setPallets} idKey="palletTypeId" onSaveRow={savePA} onDeleteRow={delPA} cols={[{key:"palletTypeId",label:"ID",def:""},{key:"name",label:"Name",def:""},{key:"lengthMm",label:"L mm",num:true,def:1200},{key:"widthMm",label:"W mm",num:true,def:800},{key:"maxHeightMm",label:"Max H",num:true,def:1800},{key:"price",label:"Preco",num:true,def:8,fmt:EUR},{key:"active",label:"Ativo",def:true,opts:["true","false"]}]}/>}
-          <div style={{marginTop:20,padding:14,background:"#eef4ff",borderRadius:4,fontSize:12,color:T.t3}}>As alteracoes sao guardadas automaticamente na base de dados ao sair de cada campo.</div>
+          {adminTab==="Pallets"&&<DataTable rows={pallets} setRows={setPallets} idKey="palletTypeId" onSaveRow={savePA} onDeleteRow={delPA} cols={[{key:"palletTypeId",label:"ID",def:""},{key:"name",label:"Name",def:""},{key:"lengthMm",label:"L mm",num:true,def:1200},{key:"widthMm",label:"W mm",num:true,def:800},{key:"maxHeightMm",label:"Max H",num:true,def:1800},{key:"price",label:"Price",num:true,def:8,fmt:EUR},{key:"active",label:"Active",def:true,opts:["true","false"]}]}/>}
+          <div style={{marginTop:20,padding:14,background:"#eef4ff",borderRadius:4,fontSize:12,color:T.t3}}>Changes are saved automatically to the database when leaving each field.</div>
         </div>}
 
         {/* USERS */}
         {page==="users"&&canManageUsers&&<div style={{flex:1,overflow:"auto",padding:"22px 26px"}}>
-          <div style={{fontWeight:700,fontSize:20,marginBottom:16}}>Gestao de Utilizadores</div>
-          <div style={{...cardSt,maxWidth:500}}><div style={cardHd}><SecTitle text="Criar Novo Utilizador"/></div><div style={cardBd}>
+          <div style={{fontWeight:700,fontSize:20,marginBottom:16}}>User Management</div>
+          <div style={{...cardSt,maxWidth:500}}><div style={cardHd}><SecTitle text="Create New User"/></div><div style={cardBd}>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}}>
               <div><div style={lbS}>Email</div><input style={inS} type="email" placeholder="email@empresa.pt" value={newUser.email} onChange={e=>setNewUser({...newUser,email:e.target.value})}/></div>
-              <div><div style={lbS}>Password</div><input style={inS} type="text" placeholder="password inicial" value={newUser.password} onChange={e=>setNewUser({...newUser,password:e.target.value})}/></div>
-              <div><div style={lbS}>Nome</div><input style={inS} type="text" placeholder="Nome" value={newUser.displayName} onChange={e=>setNewUser({...newUser,displayName:e.target.value})}/></div>
+              <div><div style={lbS}>Password</div><input style={inS} type="text" placeholder="initial password" value={newUser.password} onChange={e=>setNewUser({...newUser,password:e.target.value})}/></div>
+              <div><div style={lbS}>Name</div><input style={inS} type="text" placeholder="Nome" value={newUser.displayName} onChange={e=>setNewUser({...newUser,displayName:e.target.value})}/></div>
               <div><div style={lbS}>Role</div><select style={inS} value={newUser.role} onChange={e=>setNewUser({...newUser,role:e.target.value})}><option value="user">User</option><option value="jn">JN</option><option value="jnadmin">JN Admin</option><option value="raja">RAJA (Admin)</option></select></div>
             </div>
             {nuErr&&<div style={{color:T.err,fontSize:12,marginBottom:8}}>{nuErr}</div>}
             {nuOk&&<div style={{color:T.ok,fontSize:12,marginBottom:8}}>{nuOk}</div>}
-            <button onClick={createUser} style={btnS("pri")}>Criar Utilizador</button>
+            <button onClick={createUser} style={btnS("pri")}>Create User</button>
           </div></div>
-          <div style={{...cardSt,marginTop:16}}><div style={cardHd}><SecTitle text="Utilizadores"/><button onClick={loadUsers} style={btnS("out")}>Atualizar</button></div><div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}><thead><tr><th style={thS}>Email</th><th style={thS}>Nome</th><th style={thS}>Role</th></tr></thead><tbody>{userList.map(u=><tr key={u.id}><td style={tdS}>{u.email}</td><td style={tdS}>{u.display_name||"-"}</td><td style={tdS}><Badge text={RL[u.role]||u.role} color={RC[u.role]||"ok"}/></td></tr>)}{userList.length===0&&<tr><td style={{...tdS,color:T.t3,textAlign:"center"}} colSpan="3">Clique "Atualizar"</td></tr>}</tbody></table></div></div>
+          <div style={{...cardSt,marginTop:16}}><div style={cardHd}><SecTitle text="Users"/><button onClick={loadUsers} style={btnS("out")}>Refresh</button></div><div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}><thead><tr><th style={thS}>Email</th><th style={thS}>Nome</th><th style={thS}>Role</th></tr></thead><tbody>{userList.map(u=><tr key={u.id}><td style={tdS}>{u.email}</td><td style={tdS}>{u.display_name||"-"}</td><td style={tdS}><Badge text={RL[u.role]||u.role} color={RC[u.role]||"ok"}/></td></tr>)}{userList.length===0&&<tr><td style={{...tdS,color:T.t3,textAlign:"center"}} colSpan="3">Click "Refresh"</td></tr>}</tbody></table></div></div>
         </div>}
       </div>}
     </div>
