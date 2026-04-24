@@ -699,6 +699,7 @@ Return ONLY a JSON array, no text, no explanation:
           <span style={{fontWeight:500,fontSize:13,color:T.t3,letterSpacing:"0.07em",textTransform:"uppercase"}}>Price Calculator</span>
         </div>
         <div style={{display:"flex",gap:10,alignItems:"center",position:"relative"}}>
+          {session&&page==="calc"&&<button onClick={exportPDF} disabled={!pricing||pdfBusy} title={!pricing?"Preenche o formulário primeiro":(pdfBusy?"A gerar...":"Exportar PDF")} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"6px 12px",borderRadius:3,border:"1px solid rgba(255,255,255,0.25)",background:"transparent",color:"#fff",fontSize:11,fontWeight:600,cursor:(!pricing||pdfBusy)?"not-allowed":"pointer",opacity:(!pricing||pdfBusy)?0.5:1}}>{pdfBusy?"A gerar...":"📄 PDF"}</button>}
           <span style={{fontSize:10,color:T.t4,fontFamily:"monospace",letterSpacing:"0.03em"}}>{BUILD_VERSION}</span>
           {saveStatus==="saving"&&<span style={{fontSize:11,color:T.warn}}>A guardar...</span>}
           {saveStatus==="saved"&&<span style={{fontSize:11,color:T.ok}}>Guardado!</span>}
