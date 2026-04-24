@@ -574,7 +574,9 @@ Return ONLY a JSON array, no text, no explanation:
        fB = shW (largura total da chapa, do formula_sw — inclui compensação)
        fH = 2*comp (espessura dobrada: 2 camadas de cartão) */
     const palBaseH=150; /* altura da palete em mm — desconta-se ao maxHeightMm para calcular layers */
-    const fA=L+W,fB=shW,fH=comp*2;let fitL=0,fitW=0,ly=0,bpp=0,flatL=fA,flatW=fB;
+    /* v2.5: fH usa espessura física do cartão (não compensação) — caixa espalmada = 2 camadas de cartão */
+    const cardThk=+ct.thicknessMm||comp;
+    const fA=L+W,fB=shW,fH=cardThk*2;let fitL=0,fitW=0,ly=0,bpp=0,flatL=fA,flatW=fB;
     if(pal){
       /* v2.5: bounds efetivos com overflow por lado (palLenEff = palLen * (1 + 2*overflow)) */
       const palLenEff=pal.lengthMm*(1+2*palletOverflow);
@@ -783,11 +785,11 @@ Return ONLY a JSON array, no text, no explanation:
   return(
     <div style={{minHeight:"100vh",background:T.bg,color:T.dark,fontFamily:"system-ui,sans-serif",fontSize:16}}>
       {/* TOPBAR */}
-      <div style={{height:56,background:T.dark,display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 24px",borderBottom:"2px solid "+T.pri,position:"sticky",top:0,zIndex:100}}>
+      <div style={{height:64,background:T.dark,display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 24px",borderBottom:"2px solid "+T.pri,position:"sticky",top:0,zIndex:100}}>
         <div style={{display:"flex",alignItems:"center",gap:14}}>
-          <img src={LOGO_DATA_URI} alt="GJN" style={{height:32,width:"auto",display:"block"}}/>
-          <div style={{width:1,height:22,background:"rgba(255,255,255,0.15)"}}/>
-          <span style={{fontWeight:700,fontSize:14,color:T.err}}>RAJA</span><span style={{fontWeight:700,fontSize:14,color:"#fff"}}>PACK</span>
+          <img src={LOGO_DATA_URI} alt="GJN" style={{height:48,width:"auto",display:"block",filter:"contrast(1.4) brightness(1.05) drop-shadow(0 0 0.4px #000) drop-shadow(0 0 0.4px #000)"}}/>
+          <div style={{width:1,height:28,background:"rgba(255,255,255,0.15)"}}/>
+          <span style={{fontWeight:700,fontSize:16,color:T.err}}>RAJA</span>
           <div style={{width:1,height:22,background:"rgba(255,255,255,0.15)"}}/>
           <span style={{fontWeight:500,fontSize:13,color:T.t3,letterSpacing:"0.07em",textTransform:"uppercase"}}>Price Calculator</span>
         </div>
@@ -825,7 +827,7 @@ Return ONLY a JSON array, no text, no explanation:
         </div>
       </div>
       {/* TOOLBAR */}
-      <div style={{height:50,background:T.white,borderBottom:"1px solid "+T.bdr,display:"flex",alignItems:"center",gap:10,padding:"0 24px",position:"sticky",top:56,zIndex:99}}>
+      <div style={{height:50,background:T.white,borderBottom:"1px solid "+T.bdr,display:"flex",alignItems:"center",gap:10,padding:"0 24px",position:"sticky",top:64,zIndex:99}}>
         <span style={{fontWeight:700,fontSize:20,color:T.dark}}>RajaPACK</span>
         <span style={{fontSize:13,color:T.t3,flex:1}}>{page==="users"?"User Management":page==="admin"?"Admin Panel":"Corrugated Box Quotation - "+fefcoModels.filter(m=>m.active!==false&&m.active!=="false").length+" FEFCO models"}</span>
         {page!=="calc"&&session&&<button onClick={()=>setPage("calc")} style={btnS("out")}>Calculator</button>}
@@ -833,13 +835,13 @@ Return ONLY a JSON array, no text, no explanation:
       </div>
 
       {/* NO SESSION */}
-      {!session?<div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"calc(100vh - 106px)"}}><div style={{textAlign:"center",padding:40}}>
+      {!session?<div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"calc(100vh - 114px)"}}><div style={{textAlign:"center",padding:40}}>
         <div style={{fontSize:48,opacity:0.15,marginBottom:12}}>📦</div>
         <div style={{fontWeight:700,fontSize:18,color:T.t2,marginBottom:8}}>RajaPACK Price Calculator</div>
         <div style={{color:T.t3,fontSize:14,marginBottom:20}}>Sign in to access</div>
         <button onClick={()=>{setLoginOpen(true);setLoginErr("");}} style={{...btnS("pri"),padding:"12px 32px",fontSize:15}}>Login</button>
       </div></div>:
-      <div style={{display:"flex",minHeight:"calc(100vh - 106px)"}}>
+      <div style={{display:"flex",minHeight:"calc(100vh - 114px)"}}>
         {/* CALC */}
         {page==="calc"&&<div id="pdfRoot" style={{display:"flex",flex:1}}>
           <div style={{width:300,flexShrink:0,background:T.white,borderRight:"1px solid "+T.bdr,overflowY:"auto",padding:"14px 16px"}}>
