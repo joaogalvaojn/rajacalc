@@ -33,6 +33,7 @@ const sbAuth={
 };
 const sbFrom=(table)=>({
   select:(tk)=>fetch(SUPABASE_URL+"/rest/v1/"+table+"?select=*",{headers:sbH(tk)}).then(r=>r.json()),
+  selectQ:(tk,query)=>fetch(SUPABASE_URL+"/rest/v1/"+table+"?"+query,{headers:sbH(tk)}).then(r=>r.json()),
   upsert:(tk,data)=>fetch(SUPABASE_URL+"/rest/v1/"+table,{method:"POST",headers:{...sbH(tk),"Prefer":"resolution=merge-duplicates"},body:JSON.stringify(data)}).then(r=>r.ok?r:Promise.reject(r)),
   del:(tk,key,val)=>fetch(SUPABASE_URL+"/rest/v1/"+table+"?"+key+"=eq."+encodeURIComponent(val),{method:"DELETE",headers:sbH(tk)}).then(r=>r.ok?r:Promise.reject(r)),
 });
@@ -394,7 +395,7 @@ function App(){
   /* Load data */
   useEffect(()=>{
     if(!session)return;
-    Promise.all([sbFrom("card_types").select(tk),sbFrom("transport").select(tk),sbFrom("machines").select(tk),sbFrom("print_locations").select(tk),sbFrom("globals").select(tk),sbFrom("pallets").select(tk),sbFrom("fefco_models").select(tk)])
+    Promise.all([sbFrom("card_types").select(tk),sbFrom("transport").select(tk),sbFrom("machines").selectQ(tk,"select=*,machine_card_types(card_type_id)"),sbFrom("print_locations").select(tk),sbFrom("globals").select(tk),sbFrom("pallets").select(tk),sbFrom("fefco_models").select(tk)])
       .then(([ct,tr,mc,pl,gl,pa,fm])=>{
         if(ct?.length)setCardTypes(ct.map(mCT));
         if(tr?.length)setTransport(tr.map(mTR));
