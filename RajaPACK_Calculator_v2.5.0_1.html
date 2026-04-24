@@ -661,6 +661,32 @@ Return ONLY a JSON array, no text, no explanation:
   const RL={user:"User",jn:"JN",jnadmin:"JN Admin",raja:"RAJA",superadmin:"Super Admin"};
   const RC={user:"ok",jn:"pri",jnadmin:"pri",raja:"warn",superadmin:"warn"};
 
+  /* v2.5: Export PDF — captura conteúdo principal e gera A4 landscape numa página */
+  const exportPDF=()=>{
+    if(!pricing||pdfBusy||typeof html2pdf==="undefined")return;
+    const node=document.getElementById("pdfRoot");if(!node)return;
+    setPdfBusy(true);
+    /* Cria header em runtime: título + utilizador + data */
+    const clone=node.cloneNode(true);
+    /* Remove botões interativos do clone (não fazem sentido no PDF) */
+    clone.querySelectorAll("button,select,input").forEach(el=>{el.style.pointerEvents="none";el.style.boxShadow="none";});
+    const wrapper=document.createElement("div");
+    wrapper.style.cssText="background:#fff;padding:8mm;font-family:system-ui,sans-serif;color:#00142A;width:280mm;";
+    const head=document.createElement("div");
+    head.style.cssText="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0076CE;padding-bottom:6mm;margin-bottom:6mm;font-size:11pt;";
+    const userPart=dispName||(session?.user?.email||"sem login");
+    head.innerHTML='<div style="font-weight:700;font-size:13pt;color:#00142A;">RajaPACK Calculator '+BUILD_VERSION+'</div><div style="color:#374151;">'+userPart+' &nbsp;|&nbsp; '+new Date().toLocaleString("pt-PT")+'</div>';
+    wrapper.appendChild(head);wrapper.appendChild(clone);
+    /* Filename */
+    const slug=(session?.user?.email||"user").split("@")[0].toLowerCase().replace(/[^a-z0-9._-]/g,"");
+    const fefcoId=(pricing.fefco?.id)||"FEFCO";
+    const dim=(c.length||0)+"x"+(c.width||0)+"x"+(c.height||0);
+    const date=new Date().toISOString().slice(0,10);
+    const filename="rajapack_"+date+"_"+slug+"_"+fefcoId+"_"+dim+".pdf";
+    const opts={margin:5,filename,image:{type:"jpeg",quality:0.95},html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff"},jsPDF:{unit:"mm",format:"a4",orientation:"landscape"}};
+    html2pdf().from(wrapper).set(opts).save().then(()=>setPdfBusy(false)).catch(()=>{setPdfBusy(false);setSaveStatus("error");setTimeout(()=>setSaveStatus(""),3000);});
+  };
+
   return(
     <div style={{minHeight:"100vh",background:T.bg,color:T.dark,fontFamily:"system-ui,sans-serif",fontSize:16}}>
       {/* TOPBAR */}
@@ -721,7 +747,7 @@ Return ONLY a JSON array, no text, no explanation:
       </div></div>:
       <div style={{display:"flex",minHeight:"calc(100vh - 106px)"}}>
         {/* CALC */}
-        {page==="calc"&&<>
+        {page==="calc"&&<div id="pdfRoot" style={{display:"flex",flex:1}}>
           <div style={{width:300,flexShrink:0,background:T.white,borderRight:"1px solid "+T.bdr,overflowY:"auto",padding:"14px 16px"}}>
             <div style={{...lbS,marginBottom:12}}>Box Specification (medidas interiores)</div>
             <div style={{marginBottom:10}}><div style={lbS}>FEFCO Model</div><select style={{...inS,fontWeight:700,color:T.priD}} value={c.fefcoId} onChange={e=>{up("fefcoId",e.target.value);setAiLayout(null);}}>{fefcoModels.filter(m=>m.active!==false&&m.active!=="false").map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
@@ -796,7 +822,7 @@ Return ONLY a JSON array, no text, no explanation:
             </div>
             {pricing&&pricing.pal&&<div style={cardSt}><div style={cardHd}><SecTitle text="Pallet Layout"/><div style={{display:"flex",gap:8,alignItems:"center"}}><Badge text={(aiLayout?aiLayout.length:pricing.perLayer)+"/layer x "+pricing.layers} color="pri"/>{globals.aiApiKey?<button onClick={optimizePallet} disabled={aiLoading} style={{...btnS("pri"),padding:"6px 14px",fontSize:11,opacity:aiLoading?0.5:1}}>{aiLoading?"A optimizar...":"AI Optimize"}</button>:<span style={{fontSize:10,color:T.t4}}>API Key em Admin &gt; Globals</span>}{aiLayout&&<button onClick={()=>setAiLayout(null)} style={{...btnS("out"),padding:"6px 10px",fontSize:11}}>Reset</button>}</div></div><div style={{...cardBd,background:"#fafcff"}}><PalletSVG fitL={pricing.fitL} fitW={pricing.fitW} layers={pricing.layers} flatL={pricing.flatL} flatW={pricing.flatW} flatH={pricing.flatH} pal={pricing.pal} bpp={pricing.bpp} aiLayout={aiLayout}/></div></div>}
           </div>
-        </>}
+        </div>}
 
         {/* ADMIN */}
         {page==="admin"&&isAdmin&&<div style={{flex:1,overflow:"auto",padding:"22px 26px"}}>
