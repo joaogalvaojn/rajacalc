@@ -417,6 +417,8 @@ Return ONLY a JSON array, no text, no explanation:
     const ct=cardTypes.find(t=>t.cardTypeId===c.cardTypeId);if(!ct)return null;
     const L=+c.length||0,W=+c.width||0,H=+c.height||0,reqQty=parseInt(c.quantity)||0,nCol=parseInt(c.numColors)||0;
     if(!L||!W||!H||!reqQty)return null;
+    /* v2.5: bloquear pricing se numColors > 0 mas alguma área por cliche vazia */
+    if(nCol>0){const ar=c.colorAreas||[];if(ar.length<nCol)return null;for(let i=0;i<nCol;i++){if(!(+ar[i]>0))return null;}}
     const comp=ct.thicknessMm;const fefco=fefcoModels.find(m=>m.id===c.fefcoId)||fefcoModels[0]||D_FM[0];
     const glueFlap=(fefco.glue||0)+(ct.flapOffsetMm||0);
     const shL=evalF(fefco.formula_sl,L,W,H,comp,glueFlap),shW=evalF(fefco.formula_sw,L,W,H,comp,glueFlap);
@@ -556,16 +558,25 @@ Return ONLY a JSON array, no text, no explanation:
             <div style={{...lbS,marginBottom:10}}>Printing</div>
             <div style={{marginBottom:8}}><div style={lbS}>Print Location</div><select style={inS} value={c.printLocCode} onChange={e=>up("printLocCode",e.target.value)}>{printLocs.map(p=><option key={p.code} value={p.code}>{p.code} [{p.size}] {p.name}</option>)}</select></div>
             <div style={{marginBottom:8}}><div style={lbS}>Colors</div><input style={inS} type="number" min="0" max="8" value={c.numColors} onChange={e=>up("numColors",e.target.value)}/></div>
-            {(c.colorAreas||[]).length>0&&<div style={{marginBottom:8,background:"#f8faff",border:"1px solid "+T.bdr2,borderRadius:3,padding:"8px 10px"}}>
-              <div style={{...lbS,marginBottom:6,fontSize:10}}>Area por cliche (cm2)</div>
-              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(90px,1fr))",gap:6}}>
-                {(c.colorAreas||[]).map((a,i)=><div key={i}>
-                  <div style={{fontSize:9,color:T.t4,marginBottom:2}}>Cor {i+1}</div>
-                  <input style={{...inS,padding:"6px 8px",fontSize:12,fontFamily:"monospace"}} type="number" min="0" step="1" value={a||""} placeholder="0" onChange={e=>upColor(i,e.target.value)}/>
-                </div>)}
-              </div>
-              {(c.colorAreas||[]).some(a=>a>0)&&<div style={{fontSize:10,color:T.t3,marginTop:4}}>Total: <strong>{(c.colorAreas||[]).reduce((s,a)=>s+(a||0),0).toFixed(0)} cm2</strong> ({c.numColors} cliches)</div>}
-            </div>}
+            {(c.colorAreas||[]).length>0&&(()=>{
+              const nC=parseInt(c.numColors)||0;
+              const empties=nC>0?(c.colorAreas||[]).slice(0,nC).map((a,i)=>({i,empty:!(+a>0)})).filter(x=>x.empty):[];
+              return <div style={{marginBottom:8,background:"#f8faff",border:"1px solid "+T.bdr2,borderRadius:3,padding:"8px 10px"}}>
+                <div style={{...lbS,marginBottom:6,fontSize:10}}>Area por cliche (cm2)</div>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(90px,1fr))",gap:6}}>
+                  {(c.colorAreas||[]).map((a,i)=>{
+                    const isEmpty=i<nC&&!(+a>0);
+                    return <div key={i}>
+                      <div style={{fontSize:9,color:isEmpty?T.err:T.t4,marginBottom:2,fontWeight:isEmpty?700:400}}>Cor {i+1}{isEmpty?" *":""}</div>
+                      <input style={{...inS,padding:"6px 8px",fontSize:12,fontFamily:"monospace",borderColor:isEmpty?T.err:T.bdr}} type="number" min="0" step="1" value={a||""} placeholder="0" onChange={e=>upColor(i,e.target.value)}/>
+                    </div>;
+                  })}
+                </div>
+                {empties.length>0
+                  ? <div style={{fontSize:10,color:T.err,marginTop:4,fontWeight:600}}>⚠ Preenche a área de cada cliche (faltam {empties.length} de {nC}). O preço só calcula com todas as áreas &gt; 0.</div>
+                  : (c.colorAreas||[]).some(a=>a>0)&&<div style={{fontSize:10,color:T.t3,marginTop:4}}>Total: <strong>{(c.colorAreas||[]).reduce((s,a)=>s+(a||0),0).toFixed(0)} cm2</strong> ({c.numColors} cliches)</div>}
+              </div>;
+            })()}
             <div style={{marginBottom:8}}><div style={lbS}>Machine</div><select style={inS} value={c.machineId} onChange={e=>up("machineId",e.target.value)}>{machines.map(m=><option key={m.machineId} value={m.machineId}>{m.name} ({m.flexoSize})</option>)}</select></div>
             <div style={{borderTop:"1px solid "+T.bdr2,paddingTop:12,marginTop:6}}/>
             <div style={{...lbS,marginBottom:10}}>Delivery</div>
