@@ -658,7 +658,7 @@ Return ONLY a JSON array, no text, no explanation:
         {/* CALC */}
         {page==="calc"&&<>
           <div style={{width:300,flexShrink:0,background:T.white,borderRight:"1px solid "+T.bdr,overflowY:"auto",padding:"14px 16px"}}>
-            <div style={{...lbS,marginBottom:12}}>Box Specification</div>
+            <div style={{...lbS,marginBottom:12}}>Box Specification (medidas interiores)</div>
             <div style={{marginBottom:10}}><div style={lbS}>FEFCO Model</div><select style={{...inS,fontWeight:700,color:T.priD}} value={c.fefcoId} onChange={e=>{up("fefcoId",e.target.value);setAiLayout(null);}}>{fefcoModels.filter(m=>m.active!==false&&m.active!=="false").map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
             <div style={{marginBottom:10}}><div style={lbS}>Cardboard Type</div><select style={inS} value={c.cardTypeId} onChange={e=>up("cardTypeId",e.target.value)}>{cardTypes.filter(ct=>ct.active!==false&&ct.active!=="false").map(ct=><option key={ct.cardTypeId} value={ct.cardTypeId}>{ct.name} - {ct.flute} ({ct.thicknessMm}mm)</option>)}</select></div>
             {[["Length (mm)","length"],["Width (mm)","width"],["Height (mm)","height"],["Quantity","quantity"]].map(([lb,ky])=><div key={ky} style={{marginBottom:8}}><div style={lbS}>{lb}</div><input style={inS} type="number" min="1" value={c[ky]} onChange={e=>up(ky,e.target.value)}/></div>)}
