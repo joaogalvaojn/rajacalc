@@ -28,6 +28,7 @@ const sbAuth={
   signIn:(email,pw)=>fetch(SUPABASE_URL+"/auth/v1/token?grant_type=password",{method:"POST",headers:sbH(),body:JSON.stringify({email,password:pw})}).then(r=>r.json()),
   signOut:(tk)=>fetch(SUPABASE_URL+"/auth/v1/logout",{method:"POST",headers:sbH(tk)}).catch(()=>{}),
   signUp:(email,pw,meta)=>fetch(SUPABASE_URL+"/auth/v1/signup",{method:"POST",headers:sbH(),body:JSON.stringify({email,password:pw,data:meta})}).then(r=>r.json()),
+  refresh:(rt)=>fetch(SUPABASE_URL+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:sbH(),body:JSON.stringify({refresh_token:rt})}).then(r=>r.json()),
 };
 const sbFrom=(table)=>({
   select:(tk)=>fetch(SUPABASE_URL+"/rest/v1/"+table+"?select=*",{headers:sbH(tk)}).then(r=>r.json()),
@@ -283,8 +284,9 @@ function DataTable({rows,setRows,cols,idKey,onSaveRow,onDeleteRow}){
 
 /* ============ MAIN APP ============ */
 function App(){
-  /* Sessão persistida em localStorage — sobrevive a F5 até o access_token expirar (~1h). Sem auto-refresh. */
-  const[session,setSession]=useState(()=>{try{const s=localStorage.getItem("rajapack_session");return s?JSON.parse(s):null;}catch(e){return null;}});
+  /* Sessão persistida em localStorage com auto-refresh — sobrevive até o refresh_token expirar (semanas).
+     Lazy init: limpa só se expirado E sem refresh_token; caso contrário mantém e o useEffect abaixo refresca. */
+  const[session,setSession]=useState(()=>{try{const s=localStorage.getItem("rajapack_session");if(!s)return null;const p=JSON.parse(s);const now=Math.floor(Date.now()/1000);if(p?.expires_at&&p.expires_at<now&&!p.refresh_token){localStorage.removeItem("rajapack_session");return null;}return p;}catch(e){return null;}});
   const[role,setRole]=useState("");
   const[dispName,setDispName]=useState("");
   const[page,setPage]=useState("calc");
@@ -341,14 +343,48 @@ function App(){
     setSession(null);setRole("");setDispName("");setPage("calc");
   };
 
-  /* Load role */
+  /* Auto-refresh do access_token via refresh_token. Faz refresh se ttl < 5min, recheck a cada 60s.
+     Se o refresh falhar (refresh_token também expirado), limpa sessão → user vê login. */
+  useEffect(()=>{
+    if(!session||!session.refresh_token)return;
+    let cancelled=false,refreshing=false;
+    const doRefresh=()=>{
+      if(cancelled||refreshing)return;
+      const ttl=(session.expires_at||0)-Math.floor(Date.now()/1000);
+      if(ttl>300)return;
+      refreshing=true;
+      sbAuth.refresh(session.refresh_token).then(data=>{
+        refreshing=false;
+        if(cancelled)return;
+        if(data?.access_token){
+          try{localStorage.setItem("rajapack_session",JSON.stringify(data));}catch(e){}
+          setSession(data);
+        }else{
+          try{localStorage.removeItem("rajapack_session");}catch(e){}
+          setSession(null);setRole("");setDispName("");
+        }
+      }).catch(()=>{
+        refreshing=false;
+        try{localStorage.removeItem("rajapack_session");}catch(e){}
+        setSession(null);setRole("");setDispName("");
+      });
+    };
+    doRefresh();
+    const intv=setInterval(doRefresh,60000);
+    return()=>{cancelled=true;clearInterval(intv);};
+  },[session]);
+
+  /* Load role — só baixa para "user" quando vem array vazio legítimo (utilizador sem entrada em user_roles).
+     Em erros (JWT expirado, network, etc.) NÃO altera o role para evitar downgrade espúrio. */
   useEffect(()=>{
     if(!session)return;
     fetch(SUPABASE_URL+"/rest/v1/user_roles?user_id=eq."+session.user.id+"&select=role,display_name",{headers:sbH(tk)})
       .then(r=>r.json()).then(rows=>{
-        if(rows?.length>0){setRole(rows[0].role);setDispName(rows[0].display_name||"");}
-        else{setRole("user");setDispName("");}
-      }).catch(()=>setRole("user"));
+        if(Array.isArray(rows)){
+          if(rows.length>0){setRole(rows[0].role);setDispName(rows[0].display_name||"");}
+          else{setRole("user");setDispName("");}
+        }
+      }).catch(()=>{});
   },[session]);
 
   /* Load data */
