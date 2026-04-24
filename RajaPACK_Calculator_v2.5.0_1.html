@@ -319,6 +319,9 @@ function App(){
   const upColor=(idx,v)=>setC(p=>{const arr=[...(p.colorAreas||[])];arr[idx]=parseFloat(v)||0;return{...p,colorAreas:arr};});
   const[aiLayout,setAiLayout]=useState(null);
   const[aiLoading,setAiLoading]=useState(false);
+  const[palletOverflow,setPalletOverflow]=useState(0); /* v2.5: 0 / 0.05 / 0.10 — % overflow por lado da palete */
+  const[qpb,setQpb]=useState(0);                       /* v2.5: Quantity Per Bundle. 0 = sem agrupamento */
+  const[pdfBusy,setPdfBusy]=useState(false);           /* v2.5: feedback durante geração PDF */
   const[userList,setUserList]=useState([]);
   const[newUser,setNewUser]=useState({email:"",password:"",displayName:"",role:"user"});
   const[nuErr,setNuErr]=useState("");
