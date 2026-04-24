@@ -160,7 +160,10 @@ function SheetSVG({sheetL:sL,sheetW:sW,panelsL,panelsW,printCode,modelId,printZo
 }
 
 /* ============ PALLET SVG ============ */
-function PalletSVG({fitL,fitW,layers,flatL,flatW,flatH,pal,bpp,aiLayout}){
+function PalletSVG({fitL,fitW,layers,flatL,flatW,flatH,pal,bpp,aiLayout,palBaseHmm}){
+  /* v2.5: palBaseHmm = altura física da palete em mm (ex: 125). Usada apenas no label de altura total.
+     palBaseH (interno, =12) é o tamanho visual da base no SVG. */
+  const baseHmm=palBaseHmm||150;
   if(!pal||!fitL||!fitW||!layers)return null;
   let ki=0;const k=()=>"pk"+(ki++);const gap=4,palW=pal.lengthMm,palD=pal.widthMm;
   let boxes=[];
@@ -189,7 +192,7 @@ function PalletSVG({fitL,fitW,layers,flatL,flatW,flatH,pal,bpp,aiLayout}){
   const fW=sideW2*0.08;els.push(<rect key={k()} x={sideOx+sideW2*0.1} y={sBaseY+palBaseH} width={fW} height={8} fill="#b8884e" stroke="#8a6530" strokeWidth="0.5"/>);els.push(<rect key={k()} x={sideOx+sideW2*0.45} y={sBaseY+palBaseH} width={fW} height={8} fill="#b8884e" stroke="#8a6530" strokeWidth="0.5"/>);els.push(<rect key={k()} x={sideOx+sideW2*0.82} y={sBaseY+palBaseH} width={fW} height={8} fill="#b8884e" stroke="#8a6530" strokeWidth="0.5"/>);
   const mB=Math.min(layers,25),bH=stackPx/mB;for(let b=0;b<mB;b++){els.push(<rect key={k()} x={sideOx+1} y={sBaseY-(b+1)*bH} width={sideW2-2} height={bH-0.5} fill={bxC[b%bxC.length]} stroke={T.t4} strokeWidth="0.3" rx="0.5"/>);}
   const sTop=sBaseY-stackPx;els.push(<rect key={k()} x={sideOx} y={sTop} width={sideW2} height={stackPx} fill="none" stroke={T.pri} strokeWidth="1" rx="1"/>);
-  const hX=sideOx+sideW2+12;els.push(<line key={k()} x1={hX} y1={sBaseY+palBaseH+8} x2={hX} y2={sTop} stroke={T.t4} strokeWidth="0.8"/>);els.push(<text key={k()} x={hX+6} y={(sBaseY+palBaseH+8+sTop)/2+3} fill={T.t2} fontSize="9" fontWeight="700">{Math.round(totalRealH+150)+"mm"}</text>);
+  const hX=sideOx+sideW2+12;els.push(<line key={k()} x1={hX} y1={sBaseY+palBaseH+8} x2={hX} y2={sTop} stroke={T.t4} strokeWidth="0.8"/>);els.push(<text key={k()} x={hX+6} y={(sBaseY+palBaseH+8+sTop)/2+3} fill={T.t2} fontSize="9" fontWeight="700">{Math.round(totalRealH+baseHmm)+"mm"}</text>);
   if(pal.maxHeightMm>0){const mL=sBaseY-Math.min(pal.maxHeightMm*sideSc,stackPx+15);els.push(<line key={k()} x1={sideOx-6} y1={mL} x2={sideOx+sideW2+6} y2={mL} stroke={T.err} strokeWidth="0.8" strokeDasharray="4 2"/>);els.push(<text key={k()} x={sideOx+sideW2+8} y={mL-3} fill={T.err} fontSize="8" fontWeight="600">{"Max "+pal.maxHeightMm+"mm"}</text>);}
   return <svg viewBox={"0 0 "+svgW+" "+svgH} style={{width:"100%",maxHeight:320}}>{els}</svg>;
 }
@@ -655,7 +658,7 @@ Return ONLY a JSON array, no text, no explanation:
     const cUp=calcForQty(optUp);
 
     const pnL=evalPanels(fefco.panels_l,L,W,H,comp,glueFlap),pnW=evalPanels(fefco.panels_w,L,W,H,comp,glueFlap);
-    return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:fH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optDown,optUp,optUpVisible,cDown,cUp,availMachines};
+    return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:fH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optDown,optUp,optUpVisible,cDown,cUp,availMachines,palBaseH};
   },[c,cardTypes,machines,printLocs,globals,transport,pallets,fefcoModels,palletOverflow,qpb]);
 
   /* Auto-fallback: se a máquina seleccionada não está em availMachines, escolher a primeira disponível */
@@ -925,7 +928,7 @@ Return ONLY a JSON array, no text, no explanation:
               </div></div>}
               {pricing&&<div style={cardSt}><div style={cardHd}><SecTitle text="Palletization"/></div><div style={cardBd}><div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10,marginBottom:10}}>{[{n:pricing.bpp,l:"Boxes/Pallet"},{n:pricing.palNeeded,l:"Pallets"},{n:pricing.qty,l:"Total"}].map((s,i)=><div key={i} style={{background:T.bg,border:"1px solid "+T.bdr,borderRadius:4,padding:10,textAlign:"center"}}><div style={{fontSize:22,fontWeight:900,color:T.priD}}>{s.n}</div><div style={{fontSize:9,color:T.t3,marginTop:2,textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:700}}>{s.l}</div></div>)}</div></div></div>}
             </div>
-            {pricing&&pricing.pal&&<div style={cardSt}><div style={cardHd}><SecTitle text="Pallet Layout"/><div style={{display:"flex",gap:8,alignItems:"center"}}><Badge text={(aiLayout?aiLayout.length:pricing.perLayer)+"/layer x "+pricing.layers} color="pri"/>{globals.aiApiKey?<button onClick={optimizePallet} disabled={aiLoading} style={{...btnS("pri"),padding:"6px 14px",fontSize:11,opacity:aiLoading?0.5:1}}>{aiLoading?"Optimizing...":"AI Optimize"}</button>:<span style={{fontSize:10,color:T.t4}}>API Key in Admin &gt; Globals</span>}{aiLayout&&<button onClick={()=>setAiLayout(null)} style={{...btnS("out"),padding:"6px 10px",fontSize:11}}>Reset</button>}</div></div><div style={{...cardBd,background:"#fafcff"}}><PalletSVG fitL={pricing.fitL} fitW={pricing.fitW} layers={pricing.layers} flatL={pricing.flatL} flatW={pricing.flatW} flatH={pricing.flatH} pal={pricing.pal} bpp={pricing.bpp} aiLayout={aiLayout}/></div></div>}
+            {pricing&&pricing.pal&&<div style={cardSt}><div style={cardHd}><SecTitle text="Pallet Layout"/><div style={{display:"flex",gap:8,alignItems:"center"}}><Badge text={(aiLayout?aiLayout.length:pricing.perLayer)+"/layer x "+pricing.layers} color="pri"/>{globals.aiApiKey?<button onClick={optimizePallet} disabled={aiLoading} style={{...btnS("pri"),padding:"6px 14px",fontSize:11,opacity:aiLoading?0.5:1}}>{aiLoading?"Optimizing...":"AI Optimize"}</button>:<span style={{fontSize:10,color:T.t4}}>API Key in Admin &gt; Globals</span>}{aiLayout&&<button onClick={()=>setAiLayout(null)} style={{...btnS("out"),padding:"6px 10px",fontSize:11}}>Reset</button>}</div></div><div style={{...cardBd,background:"#fafcff"}}><PalletSVG fitL={pricing.fitL} fitW={pricing.fitW} layers={pricing.layers} flatL={pricing.flatL} flatW={pricing.flatW} flatH={pricing.flatH} pal={pricing.pal} bpp={pricing.bpp} aiLayout={aiLayout} palBaseHmm={pricing.palBaseH}/></div></div>}
           </div>
         </div>}
 
