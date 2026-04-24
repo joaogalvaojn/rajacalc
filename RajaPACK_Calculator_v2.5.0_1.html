@@ -587,8 +587,8 @@ Return ONLY a JSON array, no text, no explanation:
       const o1=Math.floor(palLenEff/fA)*Math.floor(palWidEff/fB),o2=Math.floor(palLenEff/fB)*Math.floor(palWidEff/fA);
       if(o2>o1){fitL=Math.max(1,Math.floor(palLenEff/fB));fitW=Math.max(1,Math.floor(palWidEff/fA));flatL=fB;flatW=fA;}
       else{fitL=Math.max(1,Math.floor(palLenEff/fA));fitW=Math.max(1,Math.floor(palWidEff/fB));}
-      /* v2.5: margem de segurança de 1% na altura útil (não encher até ao limite máximo) */
-      const usableH=(pal.maxHeightMm-palBaseH)*0.99;
+      /* v2.5: tolerância de +1% acima da altura útil (pode ultrapassar o limite máximo em 1%) */
+      const usableH=(pal.maxHeightMm-palBaseH)*1.01;
       ly=Math.max(1,Math.floor(Math.max(usableH,1)/Math.max(fH,1)));
       bpp=fitL*fitW*ly;
       /* v2.5: arredondar bpp para múltiplo de QPB (>0) ou 5 (default). Ajusta layers para o lógico. */
