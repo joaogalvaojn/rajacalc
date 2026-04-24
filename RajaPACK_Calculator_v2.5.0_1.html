@@ -216,9 +216,16 @@ const uGL=g=>({id:1,tooling_cost_per_cm2:g.toolingCostPerCm2,min_order_m2:g.minO
 const uPA=r=>({id:r.palletTypeId,name:r.name,length_mm:r.lengthMm,width_mm:r.widthMm,max_height_mm:r.maxHeightMm,price:r.price||0,active:r.active!==false});
 
 /* Machine compatibility — chapa cabe nos 4 limites em pelo menos uma orientação? 0 = sem limite */
-const machineFits=(m,shL,shW)=>{
-  const fits=(L,W)=>(m.maxLengthMm===0||L<=m.maxLengthMm)&&(m.minLengthMm===0||L>=m.minLengthMm)&&(m.maxWidthMm===0||W<=m.maxWidthMm)&&(m.minWidthMm===0||W>=m.minWidthMm);
-  return fits(shL,shW)||fits(shW,shL);
+/* v2.5: filtra máquinas por chapa (4 limites v2.4), caixa interior (6 limites novos),
+   nº cores (max_colors, 0=sem limite) e tipo de cartão (junction; vazio = aceita tudo). */
+const within=(v,mn,mx)=>(mn===0||v>=mn)&&(mx===0||v<=mx);
+const machineFits=(m,shL,shW,boxL,boxW,boxH,cardTypeId,colors)=>{
+  const fitsSheet=(L,W)=>(m.maxLengthMm===0||L<=m.maxLengthMm)&&(m.minLengthMm===0||L>=m.minLengthMm)&&(m.maxWidthMm===0||W<=m.maxWidthMm)&&(m.minWidthMm===0||W>=m.minWidthMm);
+  const sheetOk=fitsSheet(shL,shW)||fitsSheet(shW,shL);
+  const boxOk=within(boxL,m.minBoxL,m.maxBoxL)&&within(boxW,m.minBoxW,m.maxBoxW)&&within(boxH,m.minBoxH,m.maxBoxH);
+  const colorsOk=m.maxColors===0||colors<=m.maxColors;
+  const cardOk=!m.cardTypes||m.cardTypes.length===0||m.cardTypes.includes(cardTypeId);
+  return sheetOk&&boxOk&&colorsOk&&cardOk;
 };
 
 /* DataTable */
@@ -522,7 +529,7 @@ Return ONLY a JSON array, no text, no explanation:
     const glueFlap=(fefco.glue||0)+(ct.flapOffsetMm||0);
     const shL=evalF(fefco.formula_sl,L,W,H,comp,glueFlap),shW=evalF(fefco.formula_sw,L,W,H,comp,glueFlap);
     const m2=(shL*shW)/1e6;
-    const availMachines=(shL>0&&shW>0)?machines.filter(m=>machineFits(m,shL,shW)):machines;
+    const availMachines=(shL>0&&shW>0)?machines.filter(m=>machineFits(m,shL,shW,L,W,H,c.cardTypeId,nCol)):machines;
     const pal=pallets.find(p=>p.palletTypeId===c.palletTypeId);
     /* Dimensões da chapa dobrada para shipping/pallet:
        fA = L+W (lado dobrado: 2 painéis sobrepostos quando o cartão é colapsado)
