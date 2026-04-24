@@ -587,7 +587,9 @@ Return ONLY a JSON array, no text, no explanation:
       const o1=Math.floor(palLenEff/fA)*Math.floor(palWidEff/fB),o2=Math.floor(palLenEff/fB)*Math.floor(palWidEff/fA);
       if(o2>o1){fitL=Math.max(1,Math.floor(palLenEff/fB));fitW=Math.max(1,Math.floor(palWidEff/fA));flatL=fB;flatW=fA;}
       else{fitL=Math.max(1,Math.floor(palLenEff/fA));fitW=Math.max(1,Math.floor(palWidEff/fB));}
-      ly=Math.max(1,Math.floor(Math.max(pal.maxHeightMm-palBaseH,1)/Math.max(fH,1)));
+      /* v2.5: margem de segurança de 1% na altura útil (não encher até ao limite máximo) */
+      const usableH=(pal.maxHeightMm-palBaseH)*0.99;
+      ly=Math.max(1,Math.floor(Math.max(usableH,1)/Math.max(fH,1)));
       bpp=fitL*fitW*ly;
       /* v2.5: arredondar bpp para múltiplo de QPB (>0) ou 5 (default). Ajusta layers para o lógico. */
       const divisor=qpb>0?qpb:5;
@@ -883,7 +885,7 @@ Return ONLY a JSON array, no text, no explanation:
             <div style={{marginBottom:8}}>
               <div style={lbS}>Pallet overflow</div>
               <div style={{display:"flex",gap:6}}>
-                {[{v:0,l:"0%"},{v:0.05,l:"5%"},{v:0.10,l:"10%"}].map(o=><label key={o.v} style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:4,padding:"6px 4px",border:"1px solid "+(palletOverflow===o.v?T.pri:T.bdr),borderRadius:3,background:palletOverflow===o.v?"#eef4ff":T.white,cursor:"pointer",fontSize:12,fontWeight:600,color:palletOverflow===o.v?T.priD:T.t2}}><input type="radio" name="palovf" checked={palletOverflow===o.v} onChange={()=>setPalletOverflow(o.v)} style={{margin:0}}/>{o.l}</label>)}
+                {[{v:0,l:"0%"},{v:0.05,l:"5%"},{v:0.10,l:"10%"},{v:0.25,l:"25%"}].map(o=><label key={o.v} style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:4,padding:"6px 4px",border:"1px solid "+(palletOverflow===o.v?T.pri:T.bdr),borderRadius:3,background:palletOverflow===o.v?"#eef4ff":T.white,cursor:"pointer",fontSize:12,fontWeight:600,color:palletOverflow===o.v?T.priD:T.t2}}><input type="radio" name="palovf" checked={palletOverflow===o.v} onChange={()=>setPalletOverflow(o.v)} style={{margin:0}}/>{o.l}</label>)}
               </div>
               <div style={{fontSize:10,color:T.t4,marginTop:4}}>Allowed overflow per side relative to the pallet.</div>
             </div>
