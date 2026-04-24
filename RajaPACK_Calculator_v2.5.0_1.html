@@ -7,6 +7,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:system-ui,-apple-system,sans-serif;background:#f0f5ff;color:#00142A}
@@ -28,16 +29,18 @@ const sbAuth={
   signIn:(email,pw)=>fetch(SUPABASE_URL+"/auth/v1/token?grant_type=password",{method:"POST",headers:sbH(),body:JSON.stringify({email,password:pw})}).then(r=>r.json()),
   signOut:(tk)=>fetch(SUPABASE_URL+"/auth/v1/logout",{method:"POST",headers:sbH(tk)}).catch(()=>{}),
   signUp:(email,pw,meta)=>fetch(SUPABASE_URL+"/auth/v1/signup",{method:"POST",headers:sbH(),body:JSON.stringify({email,password:pw,data:meta})}).then(r=>r.json()),
+  refresh:(rt)=>fetch(SUPABASE_URL+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:sbH(),body:JSON.stringify({refresh_token:rt})}).then(r=>r.json()),
 };
 const sbFrom=(table)=>({
   select:(tk)=>fetch(SUPABASE_URL+"/rest/v1/"+table+"?select=*",{headers:sbH(tk)}).then(r=>r.json()),
+  selectQ:(tk,query)=>fetch(SUPABASE_URL+"/rest/v1/"+table+"?"+query,{headers:sbH(tk)}).then(r=>r.json()),
   upsert:(tk,data)=>fetch(SUPABASE_URL+"/rest/v1/"+table,{method:"POST",headers:{...sbH(tk),"Prefer":"resolution=merge-duplicates"},body:JSON.stringify(data)}).then(r=>r.ok?r:Promise.reject(r)),
   del:(tk,key,val)=>fetch(SUPABASE_URL+"/rest/v1/"+table+"?"+key+"=eq."+encodeURIComponent(val),{method:"DELETE",headers:sbH(tk)}).then(r=>r.ok?r:Promise.reject(r)),
 });
 const sbRpc=(tk,fn)=>fetch(SUPABASE_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:sbH(tk),body:"{}"}).then(r=>r.json());
 
 /* ============ VERSION ============ */
-const BUILD_VERSION = "v2.3.0-240325";
+const BUILD_VERSION = "v2.5.0-260424";
 
 /* ============ FEFCO FORMULA ENGINE ============ */
 /* Evaluates a formula string with variables L,W,H,e,g safely */
@@ -52,20 +55,46 @@ const evalPanels=(json,L,W,H,e,g)=>{
   }catch(err){return[{s:0,n:"?"}];}
 };
 
+/* ============ PRINT ZONES ============ */
+/* Painéis que NÃO são "body" (excluídos quando print_zones usa wildcard "*") */
+const NON_BODY=new Set(["Glue","G","Pat","Flap","Aba"]);
+/* Devolve array de {l, w} para o print code dado, ou [] se nenhum/erro */
+const parsePrintZones=(rawJson,code,panelsL,panelsW)=>{
+  if(rawJson==null||rawJson==="")return[];
+  let obj;
+  try{obj=typeof rawJson==="string"?JSON.parse(rawJson):rawJson;}
+  catch(e){console.warn("print_zones parse error",e);return[];}
+  const v=obj?.[String(code)];
+  if(!v)return[];
+  if(v==="*"){
+    const out=[];
+    panelsL.forEach((pl,li)=>{
+      if(NON_BODY.has(pl.n))return;
+      panelsW.forEach((pw,wi)=>{
+        if(NON_BODY.has(pw.n))return;
+        out.push({l:li,w:wi});
+      });
+    });
+    return out;
+  }
+  if(!Array.isArray(v))return[];
+  return v.filter(z=>Number.isInteger(z.l)&&Number.isInteger(z.w)&&z.l>=0&&z.l<panelsL.length&&z.w>=0&&z.w<panelsW.length);
+};
+
 /* ============ DEFAULT FEFCO MODELS (fallback if DB empty) ============ */
 const D_FM=[
-  {id:"200",name:"200 Semi-Americano",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+Math.round(W/2+e/2)",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"Math.round(W/2+e/2)","n":"Flap"},{"expr":"H","n":"H"}]'},
-  {id:"201",name:"201 Americano (RSC)",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+W+e",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"Math.round(W/2+e/2)","n":"Flap"},{"expr":"H","n":"H"},{"expr":"Math.round(W/2+e/2)","n":"Flap"}]'},
-  {id:"202",name:"202 Abas iguais",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+2*(W+H/2)",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"Math.round(W+H/2)","n":"Aba"},{"expr":"H","n":"H"},{"expr":"Math.round(W+H/2)","n":"Aba"}]'},
-  {id:"203",name:"203 Abas a sobrepor",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+2*W",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"W","n":"Aba"},{"expr":"H","n":"H"},{"expr":"W","n":"Aba"}]'},
-  {id:"204",name:"204 Abas por comp.",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+L+e",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"Math.round(L/2+e/2)","n":"Flap"},{"expr":"H","n":"H"},{"expr":"Math.round(L/2+e/2)","n":"Flap"}]'},
-  {id:"401",name:"401 Fundo/Tampa",glue:0,active:true,formula_sl:"L+H+H+Math.round(0.7*W)",formula_sw:"W+H+W+e",panels_l:'[{"expr":"L","n":"L"},{"expr":"H","n":"H"},{"expr":"H","n":"H"},{"expr":"Math.round(0.7*W)","n":".7W"}]',panels_w:'[{"expr":"W","n":"W"},{"expr":"H","n":"H"},{"expr":"W","n":"W"},{"expr":"e","n":"e"}]'},
-  {id:"402",name:"402 Telescopica",glue:0,active:true,formula_sl:"Math.round(L/2+e/2)+H+L+H+Math.round(L/2+e/2)",formula_sw:"Math.round(W/2+e/2)+H+W+H+Math.round(W/2+e/2)",panels_l:'[{"expr":"Math.round(L/2+e/2)","n":"L/2"},{"expr":"H","n":"H"},{"expr":"L","n":"L"},{"expr":"H","n":"H"},{"expr":"Math.round(L/2+e/2)","n":"L/2"}]',panels_w:'[{"expr":"Math.round(W/2+e/2)","n":"W/2"},{"expr":"H","n":"H"},{"expr":"W","n":"W"},{"expr":"H","n":"H"},{"expr":"Math.round(W/2+e/2)","n":"W/2"}]'},
-  {id:"409",name:"409 Cx Planificada",glue:0,active:true,formula_sl:"W+H+W+H+H",formula_sw:"L+2*H",panels_l:'[{"expr":"W","n":"W"},{"expr":"H","n":"H"},{"expr":"W","n":"W"},{"expr":"H","n":"H"},{"expr":"H","n":"H"}]',panels_w:'[{"expr":"H","n":"H"},{"expr":"L","n":"L"},{"expr":"H","n":"H"}]'},
-  {id:"427",name:"427 Mailer box",glue:0,active:true,formula_sl:"H+W+H+(W+2*e)+(H-2*e)",formula_sw:"2*e+(H-e)+2*e+(H+e)+L+(H+e)+2*e+(H-e)+2*e",panels_l:'[{"expr":"H","n":"H"},{"expr":"W","n":"W"},{"expr":"H","n":"H"},{"expr":"W+2*e","n":"W+"},{"expr":"H-2*e","n":"H"}]',panels_w:'[{"expr":"2*e","n":"2e"},{"expr":"H-e","n":"H"},{"expr":"2*e","n":"2e"},{"expr":"H+e","n":"H+"},{"expr":"L","n":"L"},{"expr":"H+e","n":"H+"},{"expr":"2*e","n":"2e"},{"expr":"H-e","n":"H"},{"expr":"2*e","n":"2e"}]'},
-  {id:"422",name:"422 Tray",glue:0,active:true,formula_sl:"2*e+(H-2*e)+2*e+H+L+H+2*e+(H-2*e)+2*e",formula_sw:"H+W+H",panels_l:'[{"expr":"2*e","n":"2e"},{"expr":"H-2*e","n":"H"},{"expr":"2*e","n":"2e"},{"expr":"H","n":"H"},{"expr":"L","n":"L"},{"expr":"H","n":"H"},{"expr":"2*e","n":"2e"},{"expr":"H-2*e","n":"H"},{"expr":"2*e","n":"2e"}]',panels_w:'[{"expr":"H","n":"H"},{"expr":"W","n":"W"},{"expr":"H","n":"H"}]'},
-  {id:"501",name:"501 Sleeve",glue:40,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H",panels_l:'[{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"g","n":"G"}]',panels_w:'[{"expr":"H","n":"H"}]'},
-  {id:"933",name:"933 Divisoria",glue:0,active:true,formula_sl:"Math.max(L,W)",formula_sw:"H",panels_l:'[{"expr":"Math.max(L,W)","n":"L/W"}]',panels_w:'[{"expr":"H","n":"H"}]'},
+  {id:"200",name:"200 Semi-Americano",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+Math.round(W/2+e/2)",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"Math.round(W/2+e/2)","n":"Flap"},{"expr":"H","n":"H"}]',print_zones:'{"12":[{"l":1,"w":0},{"l":2,"w":0},{"l":3,"w":0},{"l":4,"w":0}],"13":[{"l":2,"w":1}],"14":[{"l":1,"w":1},{"l":3,"w":1}],"16":[{"l":2,"w":1},{"l":4,"w":1}],"21":"*","22":[{"l":1,"w":0},{"l":2,"w":0},{"l":3,"w":0},{"l":4,"w":0}],"23":[{"l":2,"w":1}],"24":[{"l":1,"w":1},{"l":3,"w":1}],"26":[{"l":2,"w":1},{"l":4,"w":1}]}'},
+  {id:"201",name:"201 Americano (RSC)",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+W+e",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"Math.round(W/2+e/2)","n":"Flap"},{"expr":"H","n":"H"},{"expr":"Math.round(W/2+e/2)","n":"Flap"}]',print_zones:'{"12":[{"l":1,"w":0},{"l":2,"w":0},{"l":3,"w":0},{"l":4,"w":0}],"13":[{"l":2,"w":1}],"14":[{"l":1,"w":1},{"l":3,"w":1}],"15":[{"l":1,"w":2},{"l":2,"w":2},{"l":3,"w":2},{"l":4,"w":2}],"16":[{"l":2,"w":1},{"l":4,"w":1}],"21":"*","22":[{"l":1,"w":0},{"l":2,"w":0},{"l":3,"w":0},{"l":4,"w":0}],"23":[{"l":2,"w":1}],"24":[{"l":1,"w":1},{"l":3,"w":1}],"25":[{"l":1,"w":2},{"l":2,"w":2},{"l":3,"w":2},{"l":4,"w":2}],"26":[{"l":2,"w":1},{"l":4,"w":1}]}'},
+  {id:"202",name:"202 Abas iguais",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+2*(W+H/2)",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"Math.round(W+H/2)","n":"Aba"},{"expr":"H","n":"H"},{"expr":"Math.round(W+H/2)","n":"Aba"}]',print_zones:'{"12":[{"l":1,"w":0},{"l":2,"w":0},{"l":3,"w":0},{"l":4,"w":0}],"13":[{"l":2,"w":1}],"14":[{"l":1,"w":1},{"l":3,"w":1}],"15":[{"l":1,"w":2},{"l":2,"w":2},{"l":3,"w":2},{"l":4,"w":2}],"16":[{"l":2,"w":1},{"l":4,"w":1}],"21":"*","22":[{"l":1,"w":0},{"l":2,"w":0},{"l":3,"w":0},{"l":4,"w":0}],"23":[{"l":2,"w":1}],"24":[{"l":1,"w":1},{"l":3,"w":1}],"25":[{"l":1,"w":2},{"l":2,"w":2},{"l":3,"w":2},{"l":4,"w":2}],"26":[{"l":2,"w":1},{"l":4,"w":1}]}'},
+  {id:"203",name:"203 Abas a sobrepor",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+2*W",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"W","n":"Aba"},{"expr":"H","n":"H"},{"expr":"W","n":"Aba"}]',print_zones:'{"12":[{"l":1,"w":0},{"l":2,"w":0},{"l":3,"w":0},{"l":4,"w":0}],"13":[{"l":2,"w":1}],"14":[{"l":1,"w":1},{"l":3,"w":1}],"15":[{"l":1,"w":2},{"l":2,"w":2},{"l":3,"w":2},{"l":4,"w":2}],"16":[{"l":2,"w":1},{"l":4,"w":1}],"21":"*","22":[{"l":1,"w":0},{"l":2,"w":0},{"l":3,"w":0},{"l":4,"w":0}],"23":[{"l":2,"w":1}],"24":[{"l":1,"w":1},{"l":3,"w":1}],"25":[{"l":1,"w":2},{"l":2,"w":2},{"l":3,"w":2},{"l":4,"w":2}],"26":[{"l":2,"w":1},{"l":4,"w":1}]}'},
+  {id:"204",name:"204 Abas por comp.",glue:60,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H+L+e",panels_l:'[{"expr":"g","n":"Glue"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"}]',panels_w:'[{"expr":"Math.round(L/2+e/2)","n":"Flap"},{"expr":"H","n":"H"},{"expr":"Math.round(L/2+e/2)","n":"Flap"}]',print_zones:'{"12":[{"l":1,"w":0},{"l":2,"w":0},{"l":3,"w":0},{"l":4,"w":0}],"13":[{"l":2,"w":1}],"14":[{"l":1,"w":1},{"l":3,"w":1}],"15":[{"l":1,"w":2},{"l":2,"w":2},{"l":3,"w":2},{"l":4,"w":2}],"16":[{"l":2,"w":1},{"l":4,"w":1}],"21":"*","22":[{"l":1,"w":0},{"l":2,"w":0},{"l":3,"w":0},{"l":4,"w":0}],"23":[{"l":2,"w":1}],"24":[{"l":1,"w":1},{"l":3,"w":1}],"25":[{"l":1,"w":2},{"l":2,"w":2},{"l":3,"w":2},{"l":4,"w":2}],"26":[{"l":2,"w":1},{"l":4,"w":1}]}'},
+  {id:"401",name:"401 Fundo/Tampa",glue:0,active:true,formula_sl:"L+H+H+Math.round(0.7*W)",formula_sw:"W+H+W+e",panels_l:'[{"expr":"L","n":"L"},{"expr":"H","n":"H"},{"expr":"H","n":"H"},{"expr":"Math.round(0.7*W)","n":".7W"}]',panels_w:'[{"expr":"W","n":"W"},{"expr":"H","n":"H"},{"expr":"W","n":"W"},{"expr":"e","n":"e"}]',print_zones:'{"21":"*"}'},
+  {id:"402",name:"402 Telescopica",glue:0,active:true,formula_sl:"Math.round(L/2+e/2)+H+L+H+Math.round(L/2+e/2)",formula_sw:"Math.round(W/2+e/2)+H+W+H+Math.round(W/2+e/2)",panels_l:'[{"expr":"Math.round(L/2+e/2)","n":"L/2"},{"expr":"H","n":"H"},{"expr":"L","n":"L"},{"expr":"H","n":"H"},{"expr":"Math.round(L/2+e/2)","n":"L/2"}]',panels_w:'[{"expr":"Math.round(W/2+e/2)","n":"W/2"},{"expr":"H","n":"H"},{"expr":"W","n":"W"},{"expr":"H","n":"H"},{"expr":"Math.round(W/2+e/2)","n":"W/2"}]',print_zones:'{"21":"*"}'},
+  {id:"409",name:"409 Cx Planificada",glue:0,active:true,formula_sl:"W+H+W+H+H",formula_sw:"L+2*H",panels_l:'[{"expr":"W","n":"W"},{"expr":"H","n":"H"},{"expr":"W","n":"W"},{"expr":"H","n":"H"},{"expr":"H","n":"H"}]',panels_w:'[{"expr":"H","n":"H"},{"expr":"L","n":"L"},{"expr":"H","n":"H"}]',print_zones:'{"21":"*"}'},
+  {id:"427",name:"427 Mailer box",glue:0,active:true,formula_sl:"H+W+H+(W+2*e)+(H-2*e)",formula_sw:"2*e+(H-e)+2*e+(H+e)+L+(H+e)+2*e+(H-e)+2*e",panels_l:'[{"expr":"H","n":"H"},{"expr":"W","n":"W"},{"expr":"H","n":"H"},{"expr":"W+2*e","n":"W+"},{"expr":"H-2*e","n":"H"}]',panels_w:'[{"expr":"2*e","n":"2e"},{"expr":"H-e","n":"H"},{"expr":"2*e","n":"2e"},{"expr":"H+e","n":"H+"},{"expr":"L","n":"L"},{"expr":"H+e","n":"H+"},{"expr":"2*e","n":"2e"},{"expr":"H-e","n":"H"},{"expr":"2*e","n":"2e"}]',print_zones:'{"21":"*"}'},
+  {id:"422",name:"422 Tray",glue:0,active:true,formula_sl:"2*e+(H-2*e)+2*e+H+L+H+2*e+(H-2*e)+2*e",formula_sw:"H+W+H",panels_l:'[{"expr":"2*e","n":"2e"},{"expr":"H-2*e","n":"H"},{"expr":"2*e","n":"2e"},{"expr":"H","n":"H"},{"expr":"L","n":"L"},{"expr":"H","n":"H"},{"expr":"2*e","n":"2e"},{"expr":"H-2*e","n":"H"},{"expr":"2*e","n":"2e"}]',panels_w:'[{"expr":"H","n":"H"},{"expr":"W","n":"W"},{"expr":"H","n":"H"}]',print_zones:'{"21":"*"}'},
+  {id:"501",name:"501 Sleeve",glue:40,active:true,formula_sl:"L+W+L+W+g",formula_sw:"H",panels_l:'[{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"L","n":"L"},{"expr":"W","n":"W"},{"expr":"g","n":"G"}]',panels_w:'[{"expr":"H","n":"H"}]',print_zones:'{"13":[{"l":0,"w":0}],"14":[{"l":1,"w":0}],"16":[{"l":0,"w":0},{"l":2,"w":0}],"21":"*","23":[{"l":0,"w":0}],"24":[{"l":1,"w":0}],"26":[{"l":0,"w":0},{"l":2,"w":0}]}'},
+  {id:"933",name:"933 Divisoria",glue:0,active:true,formula_sl:"Math.max(L,W)",formula_sw:"H",panels_l:'[{"expr":"Math.max(L,W)","n":"L/W"}]',panels_w:'[{"expr":"H","n":"H"}]',print_zones:null},
 ];
 
 /* ============ THEME & HELPERS ============ */
@@ -86,7 +115,7 @@ const SecTitle=({text})=><div style={{display:"flex",alignItems:"center",gap:8}}
 const BDRow=({label,value,total:isT})=><div style={{display:"flex",justifyContent:"space-between",padding:isT?"12px 14px 8px":"8px 14px",background:isT?"#eef4ff":"transparent",borderBottom:isT?"none":"1px solid "+T.bdr2,borderTop:isT?"2px solid "+T.pri:"none",marginTop:isT?4:0}}><span style={{color:isT?T.priD:T.t3,fontSize:isT?14:13,fontWeight:isT?700:500}}>{label}</span><span style={{fontFamily:"monospace",fontWeight:isT?700:600,color:isT?T.priD:T.dark,fontSize:isT?16:14}}>{value}</span></div>;
 
 /* ============ SHEET SVG ============ */
-function SheetSVG({sheetL:sL,sheetW:sW,panelsL,panelsW,printCode,modelId}){
+function SheetSVG({sheetL:sL,sheetW:sW,panelsL,panelsW,printCode,modelId,printZones,printSize}){
   if(!sL||!sW||!panelsL||!panelsW)return null;
   let ki=0;const k=()=>"sk"+(ki++);
   let sc=520/Math.max(sL,1);if(sW*sc>280)sc=280/sW;
@@ -105,6 +134,27 @@ function SheetSVG({sheetL:sL,sheetW:sW,panelsL,panelsW,printCode,modelId}){
   const dx=ox-35;els.push(<line key={k()} x1={dx} y1={oy} x2={dx} y2={oy+pxH} stroke={T.t2} strokeWidth="1"/>);els.push(<text key={k()} x={dx-6} y={oy+pxH/2+3} textAnchor="end" fill={T.dark} fontSize="10" fontWeight="700">{sW+"mm"}</text>);
   els.push(<text key={k()} x={ox} y={16} fill={T.dark} fontSize="11" fontWeight="700">{"FEFCO "+modelId}</text>);
   cx=ox;for(let li=0;li<panelsL.length;li++){const lpw=Math.max(panelsL[li].s*sc,1);els.push(<text key={k()} x={cx+lpw/2} y={oy+pxH+14} textAnchor="middle" fill={T.t2} fontSize="8" fontWeight="600">{panelsL[li].n}</text>);els.push(<text key={k()} x={cx+lpw/2} y={oy+pxH+23} textAnchor="middle" fill={T.t3} fontSize="7">{Math.round(panelsL[li].s)}</text>);cx+=lpw;}
+  /* Print zone overlay — placeholder "LOGO" sobre painéis afectados */
+  if(printZones&&printCode&&printCode!=="00"){
+    const zones=parsePrintZones(printZones,printCode,panelsL,panelsW);
+    const isM=printSize==="M";
+    const pad=isM?0.25:0.125; /* L = 75% por lado (~56% área); M = 50% por lado (25% área) */
+    zones.forEach(z=>{
+      let x0=ox,y0=oy;
+      for(let i=0;i<z.l;i++)x0+=Math.max(panelsL[i].s*sc,1);
+      for(let j=0;j<z.w;j++)y0+=Math.max(panelsW[j].s*sc,1);
+      const pw=Math.max(panelsL[z.l].s*sc,1);
+      const ph=Math.max(panelsW[z.w].s*sc,1);
+      const px=x0+pw*pad,py=y0+ph*pad;
+      const rectW=pw*(1-2*pad),rectH=ph*(1-2*pad);
+      if(rectW<8||rectH<8)return;
+      els.push(<rect key={k()} x={px} y={py} width={rectW} height={rectH} fill="#fff" stroke={T.pri} strokeWidth="1" strokeDasharray="4 3"/>);
+      const fs=Math.min(11,Math.min(rectW,rectH)*0.25);
+      if(fs>=7){
+        els.push(<text key={k()} x={px+rectW/2} y={py+rectH/2+fs*0.35} textAnchor="middle" fill={T.priD} fontSize={fs} fontWeight="700">LOGO</text>);
+      }
+    });
+  }
   return <svg viewBox={"0 0 "+svgW+" "+svgH} style={{width:"100%",maxHeight:340}}>{els}</svg>;
 }
 
@@ -144,34 +194,49 @@ function PalletSVG({fitL,fitW,layers,flatL,flatW,flatH,pal,bpp,aiLayout}){
 }
 
 /* ============ DEFAULT DATA ============ */
-const D_CT=[{cardTypeId:"1",name:"Micro s/ Kraft",flute:"E",thicknessMm:1.5,pricePerM2:0.45,flapOffsetMm:0,active:true},{cardTypeId:"10",name:"Fino s/ Kraft",flute:"B",thicknessMm:3,pricePerM2:0.48,flapOffsetMm:0,active:true},{cardTypeId:"15",name:"Fino 2 Krafts",flute:"B",thicknessMm:3,pricePerM2:0.62,flapOffsetMm:0,active:true},{cardTypeId:"30",name:"Largo s/ Kraft",flute:"C",thicknessMm:4,pricePerM2:0.54,flapOffsetMm:0,active:true},{cardTypeId:"35",name:"Largo 2 Krafts",flute:"C",thicknessMm:4,pricePerM2:0.70,flapOffsetMm:0,active:true},{cardTypeId:"70",name:"Duplo s/ Kraft",flute:"BC",thicknessMm:7,pricePerM2:0.72,flapOffsetMm:0,active:true},{cardTypeId:"75",name:"Duplo 2 Krafts",flute:"BC",thicknessMm:7,pricePerM2:0.95,flapOffsetMm:0,active:true},{cardTypeId:"85",name:"Duplo Branco",flute:"BC",thicknessMm:7,pricePerM2:1.05,flapOffsetMm:0,active:true},{cardTypeId:"95",name:"Triplo 2 Krafts",flute:"ABC",thicknessMm:10,pricePerM2:1.25,flapOffsetMm:0,active:true}];
+const D_CT=[{cardTypeId:"1",name:"Micro s/ Kraft",flute:"E",thicknessMm:1.5,compensationMm:1.5,pricePerM2:0.45,flapOffsetMm:0,active:true},{cardTypeId:"10",name:"Fino s/ Kraft",flute:"B",thicknessMm:3,compensationMm:3,pricePerM2:0.48,flapOffsetMm:0,active:true},{cardTypeId:"15",name:"Fino 2 Krafts",flute:"B",thicknessMm:3,compensationMm:3,pricePerM2:0.62,flapOffsetMm:0,active:true},{cardTypeId:"30",name:"Largo s/ Kraft",flute:"C",thicknessMm:4,compensationMm:4,pricePerM2:0.54,flapOffsetMm:0,active:true},{cardTypeId:"35",name:"Largo 2 Krafts",flute:"C",thicknessMm:4,compensationMm:4,pricePerM2:0.70,flapOffsetMm:0,active:true},{cardTypeId:"70",name:"Duplo s/ Kraft",flute:"BC",thicknessMm:7,compensationMm:7,pricePerM2:0.72,flapOffsetMm:0,active:true},{cardTypeId:"75",name:"Duplo 2 Krafts",flute:"BC",thicknessMm:7,compensationMm:7,pricePerM2:0.95,flapOffsetMm:0,active:true},{cardTypeId:"85",name:"Duplo Branco",flute:"BC",thicknessMm:7,compensationMm:7,pricePerM2:1.05,flapOffsetMm:0,active:true},{cardTypeId:"95",name:"Triplo 2 Krafts",flute:"ABC",thicknessMm:10,compensationMm:10,pricePerM2:1.25,flapOffsetMm:0,active:true}];
 const D_TR=[{district:"Lisboa",cost:22.5},{district:"Porto",cost:26.5},{district:"Setubal",cost:22.5},{district:"Leiria",cost:24},{district:"Aveiro",cost:26.5},{district:"Braga",cost:31.5},{district:"Faro",cost:31.5},{district:"Coimbra",cost:24},{district:"Evora",cost:26.5},{district:"Viseu",cost:28.5},{district:"Beja",cost:31.5},{district:"Guarda",cost:31.5},{district:"Braganca",cost:34.5},{district:"Santarem",cost:24},{district:"Madeira",cost:45},{district:"Acores",cost:55}];
-const D_MC=[{machineId:"M1",name:"Flexo Small",flexoSize:"small",costPerUnit:0.03,setupCost:25},{machineId:"M2",name:"Flexo Medium",flexoSize:"medium",costPerUnit:0.04,setupCost:35},{machineId:"M3",name:"Flexo Large",flexoSize:"large",costPerUnit:0.05,setupCost:50}];
+const D_MC=[{machineId:"M1",name:"Flexo Small",flexoSize:"small",costPerUnit:0.03,setupCost:25,minWidthMm:0,maxWidthMm:0,minLengthMm:0,maxLengthMm:0,minBoxL:0,maxBoxL:0,minBoxW:0,maxBoxW:0,minBoxH:0,maxBoxH:0,maxColors:0,cardTypes:[]},{machineId:"M2",name:"Flexo Medium",flexoSize:"medium",costPerUnit:0.04,setupCost:35,minWidthMm:0,maxWidthMm:0,minLengthMm:0,maxLengthMm:0,minBoxL:0,maxBoxL:0,minBoxW:0,maxBoxW:0,minBoxH:0,maxBoxH:0,maxColors:0,cardTypes:[]},{machineId:"M3",name:"Flexo Large",flexoSize:"large",costPerUnit:0.05,setupCost:50,minWidthMm:0,maxWidthMm:0,minLengthMm:0,maxLengthMm:0,minBoxL:0,maxBoxL:0,minBoxW:0,maxBoxW:0,minBoxH:0,maxBoxH:0,maxColors:0,cardTypes:[]}];
 const D_PL=[{code:"00",size:"M/L",name:"Without Printing",small:0,medium:0,large:0},{code:"12",size:"M",name:"Top",small:0.04,medium:0.05,large:0.065},{code:"13",size:"M",name:"Front",small:0.04,medium:0.05,large:0.065},{code:"14",size:"M",name:"2 Sides",small:0.08,medium:0.1,large:0.13},{code:"15",size:"M",name:"Top Inside",small:0.04,medium:0.05,large:0.065},{code:"16",size:"M",name:"Front And Back",small:0.08,medium:0.1,large:0.13},{code:"21",size:"L",name:"Full Size",small:0.12,medium:0.13,large:0.16},{code:"22",size:"L",name:"Top",small:0.08,medium:0.1,large:0.13},{code:"23",size:"L",name:"Front",small:0.08,medium:0.1,large:0.13},{code:"24",size:"L",name:"2 Sides",small:0.16,medium:0.12,large:0.16},{code:"25",size:"L",name:"Top Inside",small:0.08,medium:0.1,large:0.13},{code:"26",size:"L",name:"Front And Back",small:0.16,medium:0.12,large:0.16}];
 const D_GL={toolingCostPerCm2:0.012,minOrderM2:500,aiApiKey:"",maxTruckHeightMm:2400};
 const D_PA=[{palletTypeId:"EUR",name:"Euro Pallet",lengthMm:1200,widthMm:800,maxHeightMm:1800,price:8,active:true},{palletTypeId:"IND",name:"Industrial",lengthMm:1200,widthMm:1000,maxHeightMm:1800,price:10,active:true},{palletTypeId:"HLF",name:"Half Pallet",lengthMm:800,widthMm:600,maxHeightMm:1500,price:6,active:true}];
 
 /* DB mappers */
-const mCT=r=>({cardTypeId:r.id,name:r.name,flute:r.flute,thicknessMm:+r.thickness_mm,pricePerM2:+r.price_per_m2,flapOffsetMm:+(r.flap_offset_mm||0),active:r.active!==false});
+const mCT=r=>({cardTypeId:r.id,name:r.name,flute:r.flute,thicknessMm:+r.thickness_mm,compensationMm:+(r.compensation_mm??r.thickness_mm),pricePerM2:+r.price_per_m2,flapOffsetMm:+(r.flap_offset_mm||0),active:r.active!==false});
 const mTR=r=>({district:r.district,cost:+r.cost});
-const mMC=r=>({machineId:r.id,name:r.name,flexoSize:r.flexo_size,costPerUnit:+r.cost_per_unit,setupCost:+r.setup_cost});
+const mMC=r=>({machineId:r.id,name:r.name,flexoSize:r.flexo_size,costPerUnit:+r.cost_per_unit,setupCost:+r.setup_cost,minWidthMm:+(r.min_width_mm||0),maxWidthMm:+(r.max_width_mm||0),minLengthMm:+(r.min_length_mm||0),maxLengthMm:+(r.max_length_mm||0),minBoxL:+(r.min_box_l_mm||0),maxBoxL:+(r.max_box_l_mm||0),minBoxW:+(r.min_box_w_mm||0),maxBoxW:+(r.max_box_w_mm||0),minBoxH:+(r.min_box_h_mm||0),maxBoxH:+(r.max_box_h_mm||0),maxColors:+(r.max_colors||0),cardTypes:Array.isArray(r.machine_card_types)?r.machine_card_types.map(x=>x.card_type_id):[]});
 const mPL=r=>({code:r.code,size:r.size,name:r.name,small:+r.small,medium:+r.medium,large:+r.large});
 const mGL=rows=>{const r=rows[0]||{};return{toolingCostPerCm2:+(r.tooling_cost_per_cm2||0.012),minOrderM2:+(r.min_order_m2||500),aiApiKey:r.ai_api_key||"",maxTruckHeightMm:+(r.max_truck_height_mm||2400)};};
 const mPA=r=>({palletTypeId:r.id,name:r.name,lengthMm:+r.length_mm,widthMm:+r.width_mm,maxHeightMm:+r.max_height_mm,price:+(r.price||0),active:r.active!==false});
-const uCT=r=>({id:r.cardTypeId,name:r.name,flute:r.flute,thickness_mm:r.thicknessMm,price_per_m2:r.pricePerM2,flap_offset_mm:r.flapOffsetMm||0,active:r.active!==false});
+const uCT=r=>({id:r.cardTypeId,name:r.name,flute:r.flute,thickness_mm:r.thicknessMm,compensation_mm:r.compensationMm,price_per_m2:r.pricePerM2,flap_offset_mm:r.flapOffsetMm||0,active:r.active!==false});
 const uTR=r=>({district:r.district,cost:r.cost});
-const uMC=r=>({id:r.machineId,name:r.name,flexo_size:r.flexoSize,cost_per_unit:r.costPerUnit,setup_cost:r.setupCost});
+const uMC=r=>({id:r.machineId,name:r.name,flexo_size:r.flexoSize,cost_per_unit:r.costPerUnit,setup_cost:r.setupCost,min_width_mm:r.minWidthMm||0,max_width_mm:r.maxWidthMm||0,min_length_mm:r.minLengthMm||0,max_length_mm:r.maxLengthMm||0,min_box_l_mm:r.minBoxL||0,max_box_l_mm:r.maxBoxL||0,min_box_w_mm:r.minBoxW||0,max_box_w_mm:r.maxBoxW||0,min_box_h_mm:r.minBoxH||0,max_box_h_mm:r.maxBoxH||0,max_colors:r.maxColors||0});
 const uPL=r=>({code:r.code,size:r.size,name:r.name,small:r.small,medium:r.medium,large:r.large});
 const uGL=g=>({id:1,tooling_cost_per_cm2:g.toolingCostPerCm2,min_order_m2:g.minOrderM2,ai_api_key:g.aiApiKey||"",max_truck_height_mm:g.maxTruckHeightMm||2400});
 const uPA=r=>({id:r.palletTypeId,name:r.name,length_mm:r.lengthMm,width_mm:r.widthMm,max_height_mm:r.maxHeightMm,price:r.price||0,active:r.active!==false});
 
+/* Machine compatibility — chapa cabe nos 4 limites em pelo menos uma orientação? 0 = sem limite */
+/* v2.5: filtra máquinas por chapa (4 limites v2.4), caixa interior (6 limites novos),
+   nº cores (max_colors, 0=sem limite) e tipo de cartão (junction; vazio = aceita tudo). */
+const within=(v,mn,mx)=>(mn===0||v>=mn)&&(mx===0||v<=mx);
+const machineFits=(m,shL,shW,boxL,boxW,boxH,cardTypeId,colors)=>{
+  const fitsSheet=(L,W)=>(m.maxLengthMm===0||L<=m.maxLengthMm)&&(m.minLengthMm===0||L>=m.minLengthMm)&&(m.maxWidthMm===0||W<=m.maxWidthMm)&&(m.minWidthMm===0||W>=m.minWidthMm);
+  const sheetOk=fitsSheet(shL,shW)||fitsSheet(shW,shL);
+  const boxOk=within(boxL,m.minBoxL,m.maxBoxL)&&within(boxW,m.minBoxW,m.maxBoxW)&&within(boxH,m.minBoxH,m.maxBoxH);
+  const colorsOk=m.maxColors===0||colors<=m.maxColors;
+  const cardOk=!m.cardTypes||m.cardTypes.length===0||m.cardTypes.includes(cardTypeId);
+  return sheetOk&&boxOk&&colorsOk&&cardOk;
+};
+
 /* DataTable */
 /* Editable cell */
 function EditCell({value,onChange,num,opts,fmt}){
+  /* Stringify para edição: objectos viram JSON (suporta JSONB columns como print_zones), null/undefined → "" */
+  const toStr=v=>v==null?"":(typeof v==="object"?JSON.stringify(v):String(v));
   const[editing,setEditing]=useState(false);
-  const[val,setVal]=useState(String(value!==undefined?value:""));
+  const[val,setVal]=useState(toStr(value));
   const ref=useRef(null);
-  useEffect(()=>{setVal(String(value!==undefined?value:""));},[value]);
+  useEffect(()=>{setVal(toStr(value));},[value]);
   useEffect(()=>{if(editing&&ref.current)ref.current.focus();},[editing]);
   const commit=()=>{
     setEditing(false);
@@ -188,7 +253,7 @@ function EditCell({value,onChange,num,opts,fmt}){
   if(opts){
     return <td style={{...tdS,padding:"4px 6px"}}><select ref={ref} style={{...inS,padding:"6px 8px",fontSize:13}} value={val} onChange={e=>{setVal(e.target.value);}} onBlur={commit}>{opts.map(o=><option key={o} value={o}>{o}</option>)}</select></td>;
   }
-  return <td style={{...tdS,padding:"4px 6px"}}><input ref={ref} style={{...inS,padding:"6px 8px",fontSize:13,fontFamily:num?"monospace":"inherit"}} type={num?"number":"text"} value={val} onChange={e=>setVal(e.target.value)} onBlur={commit} onKeyDown={e=>{if(e.key==="Enter")commit();if(e.key==="Escape"){setVal(String(value!==undefined?value:""));setEditing(false);}}}/></td>;
+  return <td style={{...tdS,padding:"4px 6px"}}><input ref={ref} style={{...inS,padding:"6px 8px",fontSize:13,fontFamily:num?"monospace":"inherit"}} type={num?"number":"text"} value={val} onChange={e=>setVal(e.target.value)} onBlur={commit} onKeyDown={e=>{if(e.key==="Enter")commit();if(e.key==="Escape"){setVal(toStr(value));setEditing(false);}}}/></td>;
 }
 
 function DataTable({rows,setRows,cols,idKey,onSaveRow,onDeleteRow}){
@@ -226,9 +291,46 @@ function DataTable({rows,setRows,cols,idKey,onSaveRow,onDeleteRow}){
   </div>);
 }
 
+/* ============ MACHINE CARD TYPES PANEL (v2.5) ============ */
+/* Matriz simples: máquinas × card_types com checkboxes. Toggle = INSERT ou DELETE na junction. */
+function MachineCardTypesPanel({machines,cardTypes,setMachines,tk,setSaveStatus}){
+  const toggle=(machineId,cardTypeId)=>{
+    if(!tk)return;
+    const m=machines.find(x=>x.machineId===machineId);if(!m)return;
+    const has=(m.cardTypes||[]).includes(cardTypeId);
+    setSaveStatus("saving");
+    const url=SUPABASE_URL+"/rest/v1/machine_card_types";
+    const body=JSON.stringify({machine_id:machineId,card_type_id:cardTypeId});
+    const headers=sbH(tk);
+    const req=has
+      ? fetch(url+"?machine_id=eq."+encodeURIComponent(machineId)+"&card_type_id=eq."+encodeURIComponent(cardTypeId),{method:"DELETE",headers})
+      : fetch(url,{method:"POST",headers:{...headers,"Prefer":"resolution=merge-duplicates"},body});
+    req.then(r=>{
+      if(!r.ok)throw r;
+      setMachines(prev=>prev.map(x=>x.machineId===machineId?{...x,cardTypes:has?(x.cardTypes||[]).filter(id=>id!==cardTypeId):[...(x.cardTypes||[]),cardTypeId]}:x));
+      setSaveStatus("saved");setTimeout(()=>setSaveStatus(""),1500);
+    }).catch(()=>{setSaveStatus("error");setTimeout(()=>setSaveStatus(""),2500);});
+  };
+  const activeCT=cardTypes.filter(ct=>ct.active!==false&&ct.active!=="false");
+  return(<div style={{marginTop:18,background:"#fff",border:"1px solid #e5e7eb",borderRadius:6,overflow:"auto"}}>
+    <div style={{padding:"10px 14px",borderBottom:"1px solid #e5e7eb",fontWeight:700,fontSize:13,color:"#374151"}}>Cartões aceites por máquina <span style={{fontWeight:400,color:"#6b7280",fontSize:11}}>— vazio = aceita todos</span></div>
+    <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
+      <thead><tr><th style={{padding:"8px 10px",textAlign:"left",borderBottom:"1px solid #e5e7eb",background:"#f9fafb",fontSize:11,color:"#6b7280",fontWeight:700}}>Máquina</th>{activeCT.map(ct=><th key={ct.cardTypeId} style={{padding:"8px 6px",textAlign:"center",borderBottom:"1px solid #e5e7eb",background:"#f9fafb",fontSize:10,color:"#6b7280",fontWeight:700,whiteSpace:"nowrap"}}>{ct.cardTypeId}<br/>{ct.flute}</th>)}</tr></thead>
+      <tbody>{machines.map(m=><tr key={m.machineId}>
+        <td style={{padding:"8px 10px",borderBottom:"1px solid #f3f4f6",fontWeight:600}}>{m.name} <span style={{color:"#9ca3af",fontWeight:400}}>({m.machineId})</span></td>
+        {activeCT.map(ct=><td key={ct.cardTypeId} style={{padding:"4px 6px",textAlign:"center",borderBottom:"1px solid #f3f4f6"}}>
+          <input type="checkbox" checked={(m.cardTypes||[]).includes(ct.cardTypeId)} onChange={()=>toggle(m.machineId,ct.cardTypeId)} style={{cursor:"pointer"}}/>
+        </td>)}
+      </tr>)}</tbody>
+    </table>
+  </div>);
+}
+
 /* ============ MAIN APP ============ */
 function App(){
-  const[session,setSession]=useState(null);
+  /* Sessão persistida em localStorage com auto-refresh — sobrevive até o refresh_token expirar (semanas).
+     Lazy init: limpa só se expirado E sem refresh_token; caso contrário mantém e o useEffect abaixo refresca. */
+  const[session,setSession]=useState(()=>{try{const s=localStorage.getItem("rajapack_session");if(!s)return null;const p=JSON.parse(s);const now=Math.floor(Date.now()/1000);if(p?.expires_at&&p.expires_at<now&&!p.refresh_token){localStorage.removeItem("rajapack_session");return null;}return p;}catch(e){return null;}});
   const[role,setRole]=useState("");
   const[dispName,setDispName]=useState("");
   const[page,setPage]=useState("calc");
@@ -260,6 +362,9 @@ function App(){
   const upColor=(idx,v)=>setC(p=>{const arr=[...(p.colorAreas||[])];arr[idx]=parseFloat(v)||0;return{...p,colorAreas:arr};});
   const[aiLayout,setAiLayout]=useState(null);
   const[aiLoading,setAiLoading]=useState(false);
+  const[palletOverflow,setPalletOverflow]=useState(0); /* v2.5: 0 / 0.05 / 0.10 — % overflow por lado da palete */
+  const[qpb,setQpb]=useState(0);                       /* v2.5: Quantity Per Bundle. 0 = sem agrupamento */
+  const[pdfBusy,setPdfBusy]=useState(false);           /* v2.5: feedback durante geração PDF */
   const[userList,setUserList]=useState([]);
   const[newUser,setNewUser]=useState({email:"",password:"",displayName:"",role:"user"});
   const[nuErr,setNuErr]=useState("");
@@ -275,28 +380,64 @@ function App(){
     setLoginLoading(true);setLoginErr("");
     sbAuth.signIn(loginEmail.trim(),loginPw).then(data=>{
       if(data.error||!data.access_token){setLoginErr(data.error_description||data.msg||"Email ou password incorretos");setLoginLoading(false);return;}
+      try{localStorage.setItem("rajapack_session",JSON.stringify(data));}catch(e){}
       setSession(data);setLoginOpen(false);setLoginEmail("");setLoginPw("");setLoginLoading(false);
     }).catch(()=>{setLoginErr("Erro de ligacao ao servidor");setLoginLoading(false);});
   };
   const logout=()=>{
     if(tk)sbAuth.signOut(tk);
+    try{localStorage.removeItem("rajapack_session");}catch(e){}
     setSession(null);setRole("");setDispName("");setPage("calc");
   };
 
-  /* Load role */
+  /* Auto-refresh do access_token via refresh_token. Faz refresh se ttl < 5min, recheck a cada 60s.
+     Se o refresh falhar (refresh_token também expirado), limpa sessão → user vê login. */
+  useEffect(()=>{
+    if(!session||!session.refresh_token)return;
+    let cancelled=false,refreshing=false;
+    const doRefresh=()=>{
+      if(cancelled||refreshing)return;
+      const ttl=(session.expires_at||0)-Math.floor(Date.now()/1000);
+      if(ttl>300)return;
+      refreshing=true;
+      sbAuth.refresh(session.refresh_token).then(data=>{
+        refreshing=false;
+        if(cancelled)return;
+        if(data?.access_token){
+          try{localStorage.setItem("rajapack_session",JSON.stringify(data));}catch(e){}
+          setSession(data);
+        }else{
+          try{localStorage.removeItem("rajapack_session");}catch(e){}
+          setSession(null);setRole("");setDispName("");
+        }
+      }).catch(()=>{
+        refreshing=false;
+        try{localStorage.removeItem("rajapack_session");}catch(e){}
+        setSession(null);setRole("");setDispName("");
+      });
+    };
+    doRefresh();
+    const intv=setInterval(doRefresh,60000);
+    return()=>{cancelled=true;clearInterval(intv);};
+  },[session]);
+
+  /* Load role — só baixa para "user" quando vem array vazio legítimo (utilizador sem entrada em user_roles).
+     Em erros (JWT expirado, network, etc.) NÃO altera o role para evitar downgrade espúrio. */
   useEffect(()=>{
     if(!session)return;
     fetch(SUPABASE_URL+"/rest/v1/user_roles?user_id=eq."+session.user.id+"&select=role,display_name",{headers:sbH(tk)})
       .then(r=>r.json()).then(rows=>{
-        if(rows?.length>0){setRole(rows[0].role);setDispName(rows[0].display_name||"");}
-        else{setRole("user");setDispName("");}
-      }).catch(()=>setRole("user"));
+        if(Array.isArray(rows)){
+          if(rows.length>0){setRole(rows[0].role);setDispName(rows[0].display_name||"");}
+          else{setRole("user");setDispName("");}
+        }
+      }).catch(()=>{});
   },[session]);
 
   /* Load data */
   useEffect(()=>{
     if(!session)return;
-    Promise.all([sbFrom("card_types").select(tk),sbFrom("transport").select(tk),sbFrom("machines").select(tk),sbFrom("print_locations").select(tk),sbFrom("globals").select(tk),sbFrom("pallets").select(tk),sbFrom("fefco_models").select(tk)])
+    Promise.all([sbFrom("card_types").select(tk),sbFrom("transport").select(tk),sbFrom("machines").selectQ(tk,"select=*,machine_card_types(card_type_id)"),sbFrom("print_locations").select(tk),sbFrom("globals").select(tk),sbFrom("pallets").select(tk),sbFrom("fefco_models").select(tk)])
       .then(([ct,tr,mc,pl,gl,pa,fm])=>{
         if(ct?.length)setCardTypes(ct.map(mCT));
         if(tr?.length)setTransport(tr.map(mTR));
@@ -341,7 +482,9 @@ function App(){
   const delPL=r=>autoDelete("print_locations","code",r,r.code);
   const savePA=r=>autoSave("pallets",uPA,r);
   const delPA=r=>autoDelete("pallets","id",r,r.palletTypeId);
-  const saveFM=r=>autoSave("fefco_models",x=>x,r);
+  /* Para fefco_models, print_zones precisa ser parsed de volta para objecto antes de gravar (PostgREST espera JSONB nativo, não JSON-string) */
+  const uFM=r=>{const out={...r};if(typeof out.print_zones==="string"){const s=out.print_zones.trim();if(s===""||s==="null")out.print_zones=null;else{try{out.print_zones=JSON.parse(s);}catch(e){/* mantém string — Postgres rejeita e mostra erro genérico */}}}return out;};
+  const saveFM=r=>autoSave("fefco_models",uFM,r);
   const delFM=r=>autoDelete("fefco_models","id",r,r.id);
   const saveGL=()=>{if(!tk||!isAdmin)return;setSaveStatus("saving");sbFrom("globals").upsert(tk,[uGL(globals)]).then(()=>{setSaveStatus("saved");setTimeout(()=>setSaveStatus(""),1500);}).catch(()=>{setSaveStatus("error");setTimeout(()=>setSaveStatus(""),2500);});};
 
@@ -417,30 +560,44 @@ Return ONLY a JSON array, no text, no explanation:
     const ct=cardTypes.find(t=>t.cardTypeId===c.cardTypeId);if(!ct)return null;
     const L=+c.length||0,W=+c.width||0,H=+c.height||0,reqQty=parseInt(c.quantity)||0,nCol=parseInt(c.numColors)||0;
     if(!L||!W||!H||!reqQty)return null;
-    /* v2.5: bloquear pricing se numColors > 0 mas alguma área por cliche vazia */
-    if(nCol>0){const ar=c.colorAreas||[];if(ar.length<nCol)return null;for(let i=0;i<nCol;i++){if(!(+ar[i]>0))return null;}}
-    const comp=ct.thicknessMm;const fefco=fefcoModels.find(m=>m.id===c.fefcoId)||fefcoModels[0]||D_FM[0];
+    const comp=ct.compensationMm;const fefco=fefcoModels.find(m=>m.id===c.fefcoId)||fefcoModels[0]||D_FM[0];
     const glueFlap=(fefco.glue||0)+(ct.flapOffsetMm||0);
     const shL=evalF(fefco.formula_sl,L,W,H,comp,glueFlap),shW=evalF(fefco.formula_sw,L,W,H,comp,glueFlap);
     const m2=(shL*shW)/1e6;
+    const availMachines=(shL>0&&shW>0)?machines.filter(m=>machineFits(m,shL,shW,L,W,H,c.cardTypeId,nCol)):machines;
     const pal=pallets.find(p=>p.palletTypeId===c.palletTypeId);
-    const fA=L+W,fB=H+W,fH=comp*2;let fitL=0,fitW=0,ly=0,bpp=0,flatL=fA,flatW=fB;
-    if(pal){const o1=Math.floor(pal.lengthMm/fA)*Math.floor(pal.widthMm/fB),o2=Math.floor(pal.lengthMm/fB)*Math.floor(pal.widthMm/fA);if(o2>o1){fitL=Math.max(1,Math.floor(pal.lengthMm/fB));fitW=Math.max(1,Math.floor(pal.widthMm/fA));flatL=fB;flatW=fA;}else{fitL=Math.max(1,Math.floor(pal.lengthMm/fA));fitW=Math.max(1,Math.floor(pal.widthMm/fB));}ly=Math.max(1,Math.floor(pal.maxHeightMm/Math.max(fH,1)));bpp=fitL*fitW*ly;}
+    /* Dimensões da chapa dobrada para shipping/pallet:
+       fA = L+W (lado dobrado: 2 painéis sobrepostos quando o cartão é colapsado)
+       fB = shW (largura total da chapa, do formula_sw — inclui compensação)
+       fH = 2*comp (espessura dobrada: 2 camadas de cartão) */
+    const palBaseH=150; /* altura da palete em mm — desconta-se ao maxHeightMm para calcular layers */
+    const fA=L+W,fB=shW,fH=comp*2;let fitL=0,fitW=0,ly=0,bpp=0,flatL=fA,flatW=fB;
+    if(pal){
+      /* v2.5: bounds efetivos com overflow por lado (palLenEff = palLen * (1 + 2*overflow)) */
+      const palLenEff=pal.lengthMm*(1+2*palletOverflow);
+      const palWidEff=pal.widthMm*(1+2*palletOverflow);
+      const o1=Math.floor(palLenEff/fA)*Math.floor(palWidEff/fB),o2=Math.floor(palLenEff/fB)*Math.floor(palWidEff/fA);
+      if(o2>o1){fitL=Math.max(1,Math.floor(palLenEff/fB));fitW=Math.max(1,Math.floor(palWidEff/fA));flatL=fB;flatW=fA;}
+      else{fitL=Math.max(1,Math.floor(palLenEff/fA));fitW=Math.max(1,Math.floor(palWidEff/fB));}
+      ly=Math.max(1,Math.floor(Math.max(pal.maxHeightMm-palBaseH,1)/Math.max(fH,1)));
+      bpp=fitL*fitW*ly;
+    }
 
     /* Minimum qty: max of (min order m2, 1 full pallet) */
     const minQtyM2=Math.ceil(globals.minOrderM2/m2);
     const minQtyPal=bpp>0?bpp:1;
     const minQty=Math.max(minQtyM2,minQtyPal);
 
-    /* Effective qty: round UP to full pallets, and at least minQty */
+    /* Effective qty: round UP to full pallets, and at least minQty.
+       v2.5: se qpb>0, depois força múltiplo de qpb (pode resultar em palete parcial). */
     let qty=reqQty;
     if(bpp>0) qty=Math.ceil(Math.max(qty,minQty)/bpp)*bpp;
     else qty=Math.max(qty,minQty);
+    if(qpb>0) qty=Math.ceil(qty/qpb)*qpb;
 
     /* Helper: calc all costs for a given quantity */
     const calcForQty=(q)=>{
       const palN=bpp>0?Math.ceil(q/bpp):1;
-      const palBaseH=150;
       const palTH=palBaseH+(ly*fH);
       const maxTruck=globals.maxTruckHeightMm||2400;
       const canSt=palTH*2<=maxTruck;
@@ -466,7 +623,9 @@ Return ONLY a JSON array, no text, no explanation:
     const main=calcForQty(qty);
     const totalPrintArea=(c.colorAreas||[]).reduce((s,a)=>s+(a||0),0);
 
-    /* Optimum options: next full-pallet quantities around requested */
+    /* Optimum options: next full-pallet quantities around requested.
+       v2.5: optUp só "preenche" se nº de paletes for ímpar E altura/palete ≤ 1200mm
+       (sugere atingir próximo nº par para aproveitar empilhamento no camião). */
     let optDown=qty,optUp=qty;
     if(bpp>0&&reqQty!==qty){
       optDown=Math.ceil(Math.max(reqQty,minQty)/bpp)*bpp;
@@ -478,15 +637,55 @@ Return ONLY a JSON array, no text, no explanation:
       optUp=qty+bpp;
     }
     const cDown=calcForQty(optDown);
+    /* OptUp visível só se: nº paletes do main é ímpar E altura por palete ≤ 1200mm.
+       Quando visível, alvo = quantidade que enche o próximo nº par de paletes. */
+    const palLow=main.palTotalH<=1200;
+    const palOdd=(main.palNeeded%2)===1;
+    const optUpVisible=bpp>0&&palLow&&palOdd;
+    if(optUpVisible) optUp=(main.palNeeded+1)*bpp;
     const cUp=calcForQty(optUp);
 
     const pnL=evalPanels(fefco.panels_l,L,W,H,comp,glueFlap),pnW=evalPanels(fefco.panels_w,L,W,H,comp,glueFlap);
-    return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:fH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optDown,optUp,cDown,cUp};
-  },[c,cardTypes,machines,printLocs,globals,transport,pallets,fefcoModels]);
+    return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:fH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optDown,optUp,optUpVisible,cDown,cUp,availMachines};
+  },[c,cardTypes,machines,printLocs,globals,transport,pallets,fefcoModels,palletOverflow,qpb]);
+
+  /* Auto-fallback: se a máquina seleccionada não está em availMachines, escolher a primeira disponível */
+  useEffect(()=>{
+    if(!pricing||!pricing.availMachines||pricing.availMachines.length===0)return;
+    if(!pricing.availMachines.find(m=>m.machineId===c.machineId)){
+      up("machineId",pricing.availMachines[0].machineId);
+    }
+  },[pricing?.availMachines,c.machineId]);
 
   const selFefco=fefcoModels.find(m=>m.id===c.fefcoId)||fefcoModels[0]||D_FM[0];
   const RL={user:"User",jn:"JN",jnadmin:"JN Admin",raja:"RAJA",superadmin:"Super Admin"};
   const RC={user:"ok",jn:"pri",jnadmin:"pri",raja:"warn",superadmin:"warn"};
+
+  /* v2.5: Export PDF — captura conteúdo principal e gera A4 landscape numa página */
+  const exportPDF=()=>{
+    if(!pricing||pdfBusy||typeof html2pdf==="undefined")return;
+    const node=document.getElementById("pdfRoot");if(!node)return;
+    setPdfBusy(true);
+    /* Cria header em runtime: título + utilizador + data */
+    const clone=node.cloneNode(true);
+    /* Remove botões interativos do clone (não fazem sentido no PDF) */
+    clone.querySelectorAll("button,select,input").forEach(el=>{el.style.pointerEvents="none";el.style.boxShadow="none";});
+    const wrapper=document.createElement("div");
+    wrapper.style.cssText="background:#fff;padding:8mm;font-family:system-ui,sans-serif;color:#00142A;width:280mm;";
+    const head=document.createElement("div");
+    head.style.cssText="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0076CE;padding-bottom:6mm;margin-bottom:6mm;font-size:11pt;";
+    const userPart=dispName||(session?.user?.email||"sem login");
+    head.innerHTML='<div style="font-weight:700;font-size:13pt;color:#00142A;">RajaPACK Calculator '+BUILD_VERSION+'</div><div style="color:#374151;">'+userPart+' &nbsp;|&nbsp; '+new Date().toLocaleString("pt-PT")+'</div>';
+    wrapper.appendChild(head);wrapper.appendChild(clone);
+    /* Filename */
+    const slug=(session?.user?.email||"user").split("@")[0].toLowerCase().replace(/[^a-z0-9._-]/g,"");
+    const fefcoId=(pricing.fefco?.id)||"FEFCO";
+    const dim=(c.length||0)+"x"+(c.width||0)+"x"+(c.height||0);
+    const date=new Date().toISOString().slice(0,10);
+    const filename="rajapack_"+date+"_"+slug+"_"+fefcoId+"_"+dim+".pdf";
+    const opts={margin:5,filename,image:{type:"jpeg",quality:0.95},html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff"},jsPDF:{unit:"mm",format:"a4",orientation:"landscape"}};
+    html2pdf().from(wrapper).set(opts).save().then(()=>setPdfBusy(false)).catch(()=>{setPdfBusy(false);setSaveStatus("error");setTimeout(()=>setSaveStatus(""),3000);});
+  };
 
   return(
     <div style={{minHeight:"100vh",background:T.bg,color:T.dark,fontFamily:"system-ui,sans-serif",fontSize:16}}>
@@ -500,6 +699,7 @@ Return ONLY a JSON array, no text, no explanation:
           <span style={{fontWeight:500,fontSize:13,color:T.t3,letterSpacing:"0.07em",textTransform:"uppercase"}}>Price Calculator</span>
         </div>
         <div style={{display:"flex",gap:10,alignItems:"center",position:"relative"}}>
+          {session&&page==="calc"&&<button onClick={exportPDF} disabled={!pricing||pdfBusy} title={!pricing?"Preenche o formulário primeiro":(pdfBusy?"A gerar...":"Exportar PDF")} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"6px 12px",borderRadius:3,border:"1px solid rgba(255,255,255,0.25)",background:"transparent",color:"#fff",fontSize:11,fontWeight:600,cursor:(!pricing||pdfBusy)?"not-allowed":"pointer",opacity:(!pricing||pdfBusy)?0.5:1}}>{pdfBusy?"A gerar...":"📄 PDF"}</button>}
           <span style={{fontSize:10,color:T.t4,fontFamily:"monospace",letterSpacing:"0.03em"}}>{BUILD_VERSION}</span>
           {saveStatus==="saving"&&<span style={{fontSize:11,color:T.warn}}>A guardar...</span>}
           {saveStatus==="saved"&&<span style={{fontSize:11,color:T.ok}}>Guardado!</span>}
@@ -548,9 +748,9 @@ Return ONLY a JSON array, no text, no explanation:
       </div></div>:
       <div style={{display:"flex",minHeight:"calc(100vh - 106px)"}}>
         {/* CALC */}
-        {page==="calc"&&<>
+        {page==="calc"&&<div id="pdfRoot" style={{display:"flex",flex:1}}>
           <div style={{width:300,flexShrink:0,background:T.white,borderRight:"1px solid "+T.bdr,overflowY:"auto",padding:"14px 16px"}}>
-            <div style={{...lbS,marginBottom:12}}>Box Specification</div>
+            <div style={{...lbS,marginBottom:12}}>Box Specification (medidas interiores)</div>
             <div style={{marginBottom:10}}><div style={lbS}>FEFCO Model</div><select style={{...inS,fontWeight:700,color:T.priD}} value={c.fefcoId} onChange={e=>{up("fefcoId",e.target.value);setAiLayout(null);}}>{fefcoModels.filter(m=>m.active!==false&&m.active!=="false").map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
             <div style={{marginBottom:10}}><div style={lbS}>Cardboard Type</div><select style={inS} value={c.cardTypeId} onChange={e=>up("cardTypeId",e.target.value)}>{cardTypes.filter(ct=>ct.active!==false&&ct.active!=="false").map(ct=><option key={ct.cardTypeId} value={ct.cardTypeId}>{ct.name} - {ct.flute} ({ct.thicknessMm}mm)</option>)}</select></div>
             {[["Length (mm)","length"],["Width (mm)","width"],["Height (mm)","height"],["Quantity","quantity"]].map(([lb,ky])=><div key={ky} style={{marginBottom:8}}><div style={lbS}>{lb}</div><input style={inS} type="number" min="1" value={c[ky]} onChange={e=>up(ky,e.target.value)}/></div>)}
@@ -558,35 +758,39 @@ Return ONLY a JSON array, no text, no explanation:
             <div style={{...lbS,marginBottom:10}}>Printing</div>
             <div style={{marginBottom:8}}><div style={lbS}>Print Location</div><select style={inS} value={c.printLocCode} onChange={e=>up("printLocCode",e.target.value)}>{printLocs.map(p=><option key={p.code} value={p.code}>{p.code} [{p.size}] {p.name}</option>)}</select></div>
             <div style={{marginBottom:8}}><div style={lbS}>Colors</div><input style={inS} type="number" min="0" max="8" value={c.numColors} onChange={e=>up("numColors",e.target.value)}/></div>
-            {(c.colorAreas||[]).length>0&&(()=>{
-              const nC=parseInt(c.numColors)||0;
-              const empties=nC>0?(c.colorAreas||[]).slice(0,nC).map((a,i)=>({i,empty:!(+a>0)})).filter(x=>x.empty):[];
-              return <div style={{marginBottom:8,background:"#f8faff",border:"1px solid "+T.bdr2,borderRadius:3,padding:"8px 10px"}}>
-                <div style={{...lbS,marginBottom:6,fontSize:10}}>Area por cliche (cm2)</div>
-                <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(90px,1fr))",gap:6}}>
-                  {(c.colorAreas||[]).map((a,i)=>{
-                    const isEmpty=i<nC&&!(+a>0);
-                    return <div key={i}>
-                      <div style={{fontSize:9,color:isEmpty?T.err:T.t4,marginBottom:2,fontWeight:isEmpty?700:400}}>Cor {i+1}{isEmpty?" *":""}</div>
-                      <input style={{...inS,padding:"6px 8px",fontSize:12,fontFamily:"monospace",borderColor:isEmpty?T.err:T.bdr}} type="number" min="0" step="1" value={a||""} placeholder="0" onChange={e=>upColor(i,e.target.value)}/>
-                    </div>;
-                  })}
-                </div>
-                {empties.length>0
-                  ? <div style={{fontSize:10,color:T.err,marginTop:4,fontWeight:600}}>⚠ Preenche a área de cada cliche (faltam {empties.length} de {nC}). O preço só calcula com todas as áreas &gt; 0.</div>
-                  : (c.colorAreas||[]).some(a=>a>0)&&<div style={{fontSize:10,color:T.t3,marginTop:4}}>Total: <strong>{(c.colorAreas||[]).reduce((s,a)=>s+(a||0),0).toFixed(0)} cm2</strong> ({c.numColors} cliches)</div>}
-              </div>;
-            })()}
-            <div style={{marginBottom:8}}><div style={lbS}>Machine</div><select style={inS} value={c.machineId} onChange={e=>up("machineId",e.target.value)}>{machines.map(m=><option key={m.machineId} value={m.machineId}>{m.name} ({m.flexoSize})</option>)}</select></div>
+            {(c.colorAreas||[]).length>0&&<div style={{marginBottom:8,background:"#f8faff",border:"1px solid "+T.bdr2,borderRadius:3,padding:"8px 10px"}}>
+              <div style={{...lbS,marginBottom:6,fontSize:10}}>Area por cliche (cm2)</div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(90px,1fr))",gap:6}}>
+                {(c.colorAreas||[]).map((a,i)=><div key={i}>
+                  <div style={{fontSize:9,color:T.t4,marginBottom:2}}>Cor {i+1}</div>
+                  <input style={{...inS,padding:"6px 8px",fontSize:12,fontFamily:"monospace"}} type="number" min="0" step="1" value={a||""} placeholder="0" onChange={e=>upColor(i,e.target.value)}/>
+                </div>)}
+              </div>
+              {(c.colorAreas||[]).some(a=>a>0)&&<div style={{fontSize:10,color:T.t3,marginTop:4}}>Total: <strong>{(c.colorAreas||[]).reduce((s,a)=>s+(a||0),0).toFixed(0)} cm2</strong> ({c.numColors} cliches)</div>}
+            </div>}
+            <div style={{marginBottom:8}}><div style={lbS}>Machine</div><select style={inS} value={c.machineId} onChange={e=>up("machineId",e.target.value)}>{(pricing?.availMachines||machines).map(m=><option key={m.machineId} value={m.machineId}>{m.name} ({m.flexoSize})</option>)}</select>{pricing&&pricing.availMachines&&pricing.availMachines.length>0&&!pricing.availMachines.find(m=>m.machineId===c.machineId)&&<div style={{fontSize:10,color:T.warn,marginTop:4,fontWeight:600}}>⚠ Máquina ajustada automaticamente (não compatível com a chapa)</div>}</div>
             <div style={{borderTop:"1px solid "+T.bdr2,paddingTop:12,marginTop:6}}/>
             <div style={{...lbS,marginBottom:10}}>Delivery</div>
             <div style={{marginBottom:8}}><div style={lbS}>District</div><select style={inS} value={c.district} onChange={e=>up("district",e.target.value)}>{transport.map(t=><option key={t.district} value={t.district}>{t.district} - {EUR(t.cost)}</option>)}</select></div>
             <div style={{marginBottom:8}}><div style={lbS}>Pallet</div><select style={inS} value={c.palletTypeId} onChange={e=>{up("palletTypeId",e.target.value);setAiLayout(null);}}>{pallets.filter(p=>p.active!==false&&p.active!=="false").map(p=><option key={p.palletTypeId} value={p.palletTypeId}>{p.name} ({p.lengthMm}x{p.widthMm})</option>)}</select></div>
+            <div style={{marginBottom:8}}>
+              <div style={lbS}>Excesso de palete</div>
+              <div style={{display:"flex",gap:6}}>
+                {[{v:0,l:"0%"},{v:0.05,l:"5%"},{v:0.10,l:"10%"}].map(o=><label key={o.v} style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:4,padding:"6px 4px",border:"1px solid "+(palletOverflow===o.v?T.pri:T.bdr),borderRadius:3,background:palletOverflow===o.v?"#eef4ff":T.white,cursor:"pointer",fontSize:12,fontWeight:600,color:palletOverflow===o.v?T.priD:T.t2}}><input type="radio" name="palovf" checked={palletOverflow===o.v} onChange={()=>setPalletOverflow(o.v)} style={{margin:0}}/>{o.l}</label>)}
+              </div>
+              <div style={{fontSize:10,color:T.t4,marginTop:4}}>Excesso permitido por lado relativo à palete.</div>
+            </div>
+            <div style={{marginBottom:8}}>
+              <div style={lbS}>Quantity Per Bundle</div>
+              <input style={inS} type="number" min="0" step="1" value={qpb} onChange={e=>setQpb(Math.max(0,parseInt(e.target.value)||0))}/>
+              <div style={{fontSize:10,color:T.t4,marginTop:4}}>0 = sem agrupamento. &gt;0 = caixas por bundle, qty arredondada para múltiplo.</div>
+            </div>
           </div>
           <div style={{flex:1,overflow:"auto",padding:"16px 20px"}}>
-            {pricing&&<div style={cardSt}><div style={cardHd}><SecTitle text={"Sheet: FEFCO "+selFefco.id}/><div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}><Badge text={pricing.sheetL+" x "+pricing.sheetW+" mm"} color="pri"/><Badge text={pricing.m2.toFixed(4)+" m2/sheet"} color="pri"/><Badge text={"Min: "+pricing.minQty+" pcs"} color="warn"/></div></div><div style={{...cardBd,background:"#fafcff"}}><SheetSVG sheetL={pricing.sheetL} sheetW={pricing.sheetW} panelsL={pricing.panelsL} panelsW={pricing.panelsW} printCode={c.printLocCode} modelId={selFefco.id}/></div></div>}
+            {pricing&&<div style={cardSt}><div style={cardHd}><SecTitle text={"Sheet: FEFCO "+selFefco.id}/><div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}><Badge text={pricing.sheetL+" x "+pricing.sheetW+" mm"} color="pri"/><Badge text={pricing.m2.toFixed(4)+" m2/sheet"} color="pri"/><Badge text={"Min: "+pricing.minQty+" pcs"} color="warn"/></div></div><div style={{...cardBd,background:"#fafcff"}}><SheetSVG sheetL={pricing.sheetL} sheetW={pricing.sheetW} panelsL={pricing.panelsL} panelsW={pricing.panelsW} printCode={c.printLocCode} modelId={selFefco.id} printZones={selFefco.print_zones} printSize={(printLocs.find(p=>p.code===c.printLocCode)||{}).size}/></div></div>}
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
               {pricing&&<div style={cardSt}><div style={cardHd}><SecTitle text="Price Breakdown"/><span style={{fontSize:20,fontWeight:900,color:T.priD}}>{EUR(pricing.total)}</span></div><div style={{padding:0}}>
+                {pricing.availMachines&&pricing.availMachines.length===0&&<div style={{background:"#fef2f2",padding:"10px 14px",borderBottom:"1px solid #fecaca",fontSize:13,color:T.err,fontWeight:600}}>⛔ Nenhuma máquina disponível para chapa de {pricing.sheetL}×{pricing.sheetW} mm</div>}
                 {pricing.qty!==pricing.reqQty&&<div style={{background:"#fffbeb",padding:"8px 14px",borderBottom:"1px solid #fde68a",fontSize:12,color:"#92400e"}}>Pedido: {pricing.reqQty} → Ajustado para <strong>{pricing.qty}</strong> (paletes completas, min {pricing.minQty})</div>}
                 <BDRow label={"Quantidade"} value={pricing.qty+" pcs ("+pricing.palNeeded+" pal.)"}/>
                 <BDRow label={"Material ("+pricing.m2.toFixed(3)+"m2 x "+EUR(pricing.ct.pricePerM2)+"/m2 x "+pricing.qty+")"} value={EUR(pricing.matTotal)}/>
@@ -598,19 +802,19 @@ Return ONLY a JSON array, no text, no explanation:
                 <BDRow label="TOTAL" value={EUR(pricing.total)} total/>
                 <div style={{display:"flex",justifyContent:"space-between",padding:"10px 14px"}}><span style={{color:T.t3,fontSize:13,fontWeight:600}}>Unit Price</span><span style={{fontFamily:"monospace",fontSize:18,fontWeight:700,color:T.dark}}>{EUR4(pricing.unit)}</span></div>
                 {pricing.pal&&<div style={{padding:"6px 14px 10px",fontSize:10,color:T.t4}}>Alt. palete: {pricing.palTotalH}mm | Max camiao: {globals.maxTruckHeightMm}mm | {pricing.canStack?"Sobrepoe 2":"1 por carga"}</div>}
-                {pricing.bpp>0&&pricing.optDown!==pricing.optUp&&<div style={{background:"#f0fdf4",borderTop:"2px solid "+T.ok,padding:"12px 14px"}}>
+                {pricing.bpp>0&&(pricing.optDown!==pricing.qty||pricing.optUpVisible)&&<div style={{background:"#f0fdf4",borderTop:"2px solid "+T.ok,padding:"12px 14px"}}>
                   <div style={{fontSize:11,fontWeight:700,color:T.ok,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:8}}>Outras quantidades (paletes completas)</div>
-                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:4}}>
+                  <div style={{display:"grid",gridTemplateColumns:pricing.optUpVisible?"1fr 1fr":"1fr",gap:8,marginBottom:4}}>
                     <div style={{background:"#fff",border:"1px solid #c6f0c6",borderRadius:4,padding:10,textAlign:"center",cursor:"pointer"}} onClick={()=>up("quantity",String(pricing.optDown))}>
                       <div style={{fontSize:18,fontWeight:900,color:T.priD}}>{pricing.cDown.qty}</div>
                       <div style={{fontSize:10,color:T.t3}}>{pricing.cDown.palNeeded} pal. | {EUR4(pricing.cDown.unit)}/u</div>
                       <div style={{fontSize:13,fontWeight:700,color:T.dark,marginTop:2}}>{EUR(pricing.cDown.total)}</div>
                     </div>
-                    <div style={{background:"#fff",border:"1px solid #c6f0c6",borderRadius:4,padding:10,textAlign:"center",cursor:"pointer"}} onClick={()=>up("quantity",String(pricing.optUp))}>
+                    {pricing.optUpVisible&&<div style={{background:"#fff",border:"1px solid #c6f0c6",borderRadius:4,padding:10,textAlign:"center",cursor:"pointer"}} onClick={()=>up("quantity",String(pricing.optUp))}>
                       <div style={{fontSize:18,fontWeight:900,color:T.priD}}>{pricing.cUp.qty}</div>
                       <div style={{fontSize:10,color:T.t3}}>{pricing.cUp.palNeeded} pal. | {EUR4(pricing.cUp.unit)}/u</div>
                       <div style={{fontSize:13,fontWeight:700,color:T.dark,marginTop:2}}>{EUR(pricing.cUp.total)}</div>
-                    </div>
+                    </div>}
                   </div>
                   <div style={{fontSize:10,color:T.t4}}>Clique para selecionar</div>
                 </div>}
@@ -619,14 +823,14 @@ Return ONLY a JSON array, no text, no explanation:
             </div>
             {pricing&&pricing.pal&&<div style={cardSt}><div style={cardHd}><SecTitle text="Pallet Layout"/><div style={{display:"flex",gap:8,alignItems:"center"}}><Badge text={(aiLayout?aiLayout.length:pricing.perLayer)+"/layer x "+pricing.layers} color="pri"/>{globals.aiApiKey?<button onClick={optimizePallet} disabled={aiLoading} style={{...btnS("pri"),padding:"6px 14px",fontSize:11,opacity:aiLoading?0.5:1}}>{aiLoading?"A optimizar...":"AI Optimize"}</button>:<span style={{fontSize:10,color:T.t4}}>API Key em Admin &gt; Globals</span>}{aiLayout&&<button onClick={()=>setAiLayout(null)} style={{...btnS("out"),padding:"6px 10px",fontSize:11}}>Reset</button>}</div></div><div style={{...cardBd,background:"#fafcff"}}><PalletSVG fitL={pricing.fitL} fitW={pricing.fitW} layers={pricing.layers} flatL={pricing.flatL} flatW={pricing.flatW} flatH={pricing.flatH} pal={pricing.pal} bpp={pricing.bpp} aiLayout={aiLayout}/></div></div>}
           </div>
-        </>}
+        </div>}
 
         {/* ADMIN */}
         {page==="admin"&&isAdmin&&<div style={{flex:1,overflow:"auto",padding:"22px 26px"}}>
           <div style={{display:"flex",gap:4,flexWrap:"wrap",marginBottom:14}}>{["Cardboard","Transport","Machines","Print Locations","FEFCO Models","Globals","Pallets"].map(t=><button key={t} onClick={()=>setAdminTab(t)} style={btnS(adminTab===t?"pri":"out")}>{t}</button>)}</div>
-          {adminTab==="Cardboard"&&<DataTable rows={cardTypes} setRows={setCardTypes} idKey="cardTypeId" onSaveRow={saveCT} onDeleteRow={delCT} cols={[{key:"cardTypeId",label:"ID",def:""},{key:"name",label:"Name",def:""},{key:"flute",label:"Flute",def:"B"},{key:"thicknessMm",label:"Thick",num:true,def:3},{key:"pricePerM2",label:"Price/m2",num:true,def:0.5,fmt:EUR},{key:"flapOffsetMm",label:"Patilha +/-",num:true,def:0},{key:"active",label:"Ativo",def:true,opts:["true","false"]}]}/>}
+          {adminTab==="Cardboard"&&<DataTable rows={cardTypes} setRows={setCardTypes} idKey="cardTypeId" onSaveRow={saveCT} onDeleteRow={delCT} cols={[{key:"cardTypeId",label:"ID",def:""},{key:"name",label:"Name",def:""},{key:"flute",label:"Flute",def:"B"},{key:"thicknessMm",label:"Espessura (info)",num:true,def:3},{key:"compensationMm",label:"Compensação (mm)",num:true,def:0},{key:"pricePerM2",label:"Price/m2",num:true,def:0.5,fmt:EUR},{key:"flapOffsetMm",label:"Patilha +/-",num:true,def:0},{key:"active",label:"Ativo",def:true,opts:["true","false"]}]}/>}
           {adminTab==="Transport"&&<DataTable rows={transport} setRows={setTransport} idKey="district" onSaveRow={saveTR} onDeleteRow={delTR} cols={[{key:"district",label:"District",def:""},{key:"cost",label:"Cost",num:true,def:25,fmt:EUR}]}/>}
-          {adminTab==="Machines"&&<DataTable rows={machines} setRows={setMachines} idKey="machineId" onSaveRow={saveMC} onDeleteRow={delMC} cols={[{key:"machineId",label:"ID",def:""},{key:"name",label:"Name",def:""},{key:"flexoSize",label:"Size",def:"small",opts:["small","medium","large"]},{key:"costPerUnit",label:"Cost/u",num:true,def:0.03,fmt:EUR4},{key:"setupCost",label:"Setup",num:true,def:25,fmt:EUR}]}/>}
+          {adminTab==="Machines"&&<div><DataTable rows={machines} setRows={setMachines} idKey="machineId" onSaveRow={saveMC} onDeleteRow={delMC} cols={[{key:"machineId",label:"ID",def:""},{key:"name",label:"Name",def:""},{key:"flexoSize",label:"Size",def:"small",opts:["small","medium","large"]},{key:"costPerUnit",label:"Cost/u",num:true,def:0.03,fmt:EUR4},{key:"setupCost",label:"Setup",num:true,def:25,fmt:EUR},{key:"minWidthMm",label:"Placa W min",num:true,def:0},{key:"maxWidthMm",label:"Placa W max",num:true,def:0},{key:"minLengthMm",label:"Placa L min",num:true,def:0},{key:"maxLengthMm",label:"Placa L max",num:true,def:0},{key:"minBoxL",label:"Caixa L min",num:true,def:0},{key:"maxBoxL",label:"Caixa L max",num:true,def:0},{key:"minBoxW",label:"Caixa W min",num:true,def:0},{key:"maxBoxW",label:"Caixa W max",num:true,def:0},{key:"minBoxH",label:"Caixa H min",num:true,def:0},{key:"maxBoxH",label:"Caixa H max",num:true,def:0},{key:"maxColors",label:"Max Cores",num:true,def:0}]}/><div style={{marginTop:8,fontSize:11,color:T.t3}}>0 = sem limite (em qualquer coluna). Cores compara com o input "Colors" no formulário principal.</div><MachineCardTypesPanel machines={machines} cardTypes={cardTypes} setMachines={setMachines} tk={tk} setSaveStatus={setSaveStatus}/></div>}
           {adminTab==="Print Locations"&&<DataTable rows={printLocs} setRows={setPrintLocs} idKey="code" onSaveRow={savePL} onDeleteRow={delPL} cols={[{key:"code",label:"Code",def:""},{key:"size",label:"Size",def:"M"},{key:"name",label:"Name",def:""},{key:"small",label:"S",num:true,def:0},{key:"medium",label:"M",num:true,def:0},{key:"large",label:"L",num:true,def:0}]}/>}
           {adminTab==="FEFCO Models"&&<div>
             <DataTable rows={fefcoModels} setRows={setFefcoModels} idKey="id" onSaveRow={saveFM} onDeleteRow={delFM} cols={[
@@ -638,12 +842,26 @@ Return ONLY a JSON array, no text, no explanation:
               {key:"formula_sw",label:"Formula SW"},
               {key:"panels_l",label:"Paineis L (JSON)"},
               {key:"panels_w",label:"Paineis W (JSON)"},
+              {key:"print_zones",label:"Print Zones (JSON)"},
             ]}/>
             <div style={{marginTop:12,padding:14,background:"#eef4ff",borderRadius:4,fontSize:11,color:T.t3}}>
-              <strong>Variaveis disponiveis nas formulas:</strong> L (comprimento), W (largura), H (altura), e (espessura cartao), g (patilha = base + offset cartao)<br/>
+              <strong>Variaveis disponiveis nas formulas:</strong> L (comprimento), W (largura), H (altura), e (compensação cartão), g (patilha = patilha do modelo + patilha do cartão)<br/>
               <strong>Funcoes:</strong> Math.round(), Math.max(), Math.min(), Math.floor()<br/>
               <strong>Exemplos formula:</strong> <code>L+W+L+W+g</code> &nbsp; <code>H+Math.round(W/2+e/2)</code><br/>
               <strong>Paineis JSON:</strong> <code>[{"{"}\"expr\":\"g\",\"n\":\"Glue\"{"}"},{"{"}\"expr\":\"W\",\"n\":\"W\"{"}"},{"{"}\"expr\":\"L\",\"n\":\"L\"{"}"}]</code>
+            </div>
+            <div style={{marginTop:12,padding:14,background:"#eef4ff",borderRadius:4,fontSize:11,color:T.t3,lineHeight:1.6}}>
+              <strong>Print Zones (JSON)</strong> — define onde aparecem as áreas de impressão (placeholder "LOGO") na chapa.<br/><br/>
+              <strong>Formato:</strong> <code>{"{"}\"&lt;código&gt;\": [{"{"}\"l\":&lt;idx&gt;, \"w\":&lt;idx&gt;{"}"}, ...]{"}"}</code><br/>
+              &nbsp;&nbsp;• <code>&lt;código&gt;</code> = código da tabela Print Locations (ex: <code>"13"</code> = Front)<br/>
+              &nbsp;&nbsp;• <code>l</code> = índice em <code>panels_l</code> (0 = primeiro painel à esquerda)<br/>
+              &nbsp;&nbsp;• <code>w</code> = índice em <code>panels_w</code> (0 = topo)<br/>
+              &nbsp;&nbsp;• Cada <code>{"{"}l,w{"}"}</code> marca um rectângulo onde aparece o "LOGO"<br/><br/>
+              <strong>Wildcard:</strong> <code>"*"</code> no valor → todos os painéis body do modelo. Exclui Glue/G/Pat/Flap/Aba.<br/>
+              &nbsp;&nbsp;Ex: <code>{"{"}\"21\": \"*\"{"}"}</code> → Full Size pinta toda a caixa.<br/><br/>
+              <strong>NULL:</strong> <code>print_zones = null</code> (ou vazio) → desliga overlay para este modelo. Útil para divisórias.<br/><br/>
+              <strong>Exemplo (FEFCO 201, Americano RSC):</strong><br/>
+              <code>{"{"}\"12\":[{"{"}\"l\":1,\"w\":0{"}"},{"{"}\"l\":2,\"w\":0{"}"},{"{"}\"l\":3,\"w\":0{"}"},{"{"}\"l\":4,\"w\":0{"}"}],\"13\":[{"{"}\"l\":2,\"w\":1{"}"}],\"14\":[{"{"}\"l\":1,\"w\":1{"}"},{"{"}\"l\":3,\"w\":1{"}"}],\"21\":\"*\"{"}"}</code>
             </div>
           </div>}
           {adminTab==="Globals"&&<div style={{maxWidth:500}}>
