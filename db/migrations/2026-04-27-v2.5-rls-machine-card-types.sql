@@ -4,7 +4,7 @@
 
 -- ============== Opção A (RECOMENDADA): RLS com policies por role ==============
 -- Read: todos os autenticados podem ler (necessário para o filter de máquinas funcionar)
--- Write: apenas raja / jnadmin / superadmin
+-- Write: apenas  jnadmin / superadmin
 
 ALTER TABLE machine_card_types ENABLE ROW LEVEL SECURITY;
 
@@ -21,12 +21,12 @@ CREATE POLICY "mct_write_admin"
   USING (EXISTS (
     SELECT 1 FROM user_roles
     WHERE user_id = auth.uid()
-      AND role IN ('raja','jnadmin','superadmin')
+      AND role IN ('jnadmin','superadmin')
   ))
   WITH CHECK (EXISTS (
     SELECT 1 FROM user_roles
     WHERE user_id = auth.uid()
-      AND role IN ('raja','jnadmin','superadmin')
+      AND role IN ('jnadmin','superadmin')
   ));
 
 -- ============== Opção B (atalho): desligar RLS ==============

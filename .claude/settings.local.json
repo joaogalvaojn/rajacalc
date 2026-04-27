@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(rtk ls *)",
+      "Bash(rtk wc *)",
+      "Bash(rtk git *)",
+      "Bash(rtk diff *)",
+      "Bash(echo \"exit=$?\")",
+      "Bash(git ls-tree *)",
+      "Bash(rtk read *)",
+      "PowerShell(Out-File *)",
+      "PowerShell($bytes1 = [System.IO.File]::ReadAllBytes\\(\"C:\\\\workspace\\\\raja\\\\RajaPACK_Calculator_v2.3.0_1.html\"\\); $h1 = [System.Security.Cryptography.SHA256]::Create\\(\\).ComputeHash\\($bytes1\\); $h1str = \\($h1 | ForEach-Object { $_.ToString\\(\"x2\"\\) }\\) -join \"\"; git show 2c370d8:RajaPACK_Calculator_v2.4.0_1.html > $env:TEMP\\\\v24raw.tmp; $bytes2 = [System.IO.File]::ReadAllBytes\\(\"$env:TEMP\\\\v24raw.tmp\"\\); $h2 = [System.Security.Cryptography.SHA256]::Create\\(\\).ComputeHash\\($bytes2\\); $h2str = \\($h2 | ForEach-Object { $_.ToString\\(\"x2\"\\) }\\) -join \"\"; \"v2.3 working: $h1str \\($\\($bytes1.Length\\) bytes\\)\"; \"v2.4 commit:  $h2str \\($\\($bytes2.Length\\) bytes\\)\"; \"match: $\\($h1str -eq $h2str\\)\")",
+      "Bash(git hash-object *)",
+      "Bash(rtk grep *)",
+      "Bash(awk NR>=490 && NR<=560 *)",
+      "Bash(awk NR>=270 && NR<=310 *)",
+      "Read(//c/tmp/**)",
+      "Bash(cat)",
+      "Bash(node /tmp/fits_test.js)",
+      "Bash(node /tmp/test_math.js)",
+      "Bash(node /tmp/test_jsx_logic.js)",
+      "Bash(grep -o '#[0-9a-f]\\\\{3,6\\\\}')",
+      "Bash(grep -E \"console\\\\.|//\")",
+      "Bash(git revert *)",
+      "Bash(base64 -w 0 img/GJN.png)",
+      "Read(//tmp/**)",
+      "Bash(python *)"
+    ]
+  }
+}
