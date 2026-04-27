@@ -590,7 +590,7 @@ Return ONLY a JSON array, no text, no explanation:
     const palBaseH=125; /* altura da palete em mm — desconta-se ao maxHeightMm para calcular layers */
     /* v2.5: fH usa espessura física do cartão (não compensação) — caixa espalmada = 2 camadas de cartão */
     const cardThk=+ct.thicknessMm||comp;
-    const fA=L+W,fB=shW,fH=cardThk*2;let fitL=0,fitW=0,ly=0,bpp=0,flatL=fA,flatW=fB;
+    const fA=L+W,fB=shW,fH=cardThk*2;let fitL=0,fitW=0,ly=0,bpp=0,flatL=fA,flatW=fB,stackH=fH;
     if(pal){
       /* v2.5: bounds efetivos com overflow por lado (palLenEff = palLen * (1 + 2*overflow))
          + cap suporte: cada caixa edge tem de ter ≥60% da sua dim suportada pela palete →
@@ -606,16 +606,23 @@ Return ONLY a JSON array, no text, no explanation:
       else{fitL=Math.max(1,fA_L);fitW=Math.max(1,fB_W);}
       /* v2.5: tolerância de +1% acima da altura útil (pode ultrapassar o limite máximo em 1%) */
       const usableH=(pal.maxHeightMm-palBaseH)*1.01;
-      ly=Math.max(1,Math.floor(Math.max(usableH,1)/Math.max(fH,1)));
-      bpp=fitL*fitW*ly;
-      /* v2.5: arredondar bpp para múltiplo de QPB (>0) ou 5 (default). Ajusta layers para o lógico. */
-      const divisor=qpb>0?qpb:5;
       const perL=fitL*fitW;
-      if(bpp>=divisor){bpp=Math.floor(bpp/divisor)*divisor;ly=Math.max(1,Math.ceil(bpp/perL));}
+      if(qpb>0){
+        /* v2.5: bundle = QPB caixas atadas verticalmente; bundleH = QPB×fH.
+           Cada layer física da palete é 1 bundle por posição. */
+        stackH=qpb*fH;
+        ly=Math.max(1,Math.floor(Math.max(usableH,1)/Math.max(stackH,1)));
+        bpp=perL*ly*qpb;
+      }else{
+        /* QPB=0: caixas individuais, arredonda bpp para múltiplo de 5. */
+        ly=Math.max(1,Math.floor(Math.max(usableH,1)/Math.max(fH,1)));
+        bpp=perL*ly;
+        if(bpp>=5){bpp=Math.floor(bpp/5)*5;ly=Math.max(1,Math.ceil(bpp/perL));}
+      }
     }
 
     /* v2.5: best-fit pallet — calcula bpp para todas as paletes ativas, escolhe a de maior bpp.
-       Aplica mesma cap de suporte (≥60% por edge) que o cálculo principal. */
+       Aplica mesma cap de suporte (≥60% por edge) e modelo de bundles. */
     const bppFor=(p)=>{
       if(!p||fA<=0||fB<=0||fH<=0)return 0;
       const pLE=p.lengthMm*(1+2*palletOverflow), pWE=p.widthMm*(1+2*palletOverflow);
@@ -626,10 +633,17 @@ Return ONLY a JSON array, no text, no explanation:
       const a1=aL*bW, a2=bL*aW;
       const fL=Math.max(1,a2>a1?bL:aL), fW2=Math.max(1,a2>a1?aW:bW);
       const uH=(p.maxHeightMm-palBaseH)*1.01;
-      const ly2=Math.max(1,Math.floor(Math.max(uH,1)/Math.max(fH,1)));
-      let b=fL*fW2*ly2;
-      const dv=qpb>0?qpb:5;
-      if(b>=dv) b=Math.floor(b/dv)*dv;
+      const perL2=fL*fW2;
+      let b;
+      if(qpb>0){
+        const sH=qpb*fH;
+        const ly2=Math.max(1,Math.floor(Math.max(uH,1)/Math.max(sH,1)));
+        b=perL2*ly2*qpb;
+      }else{
+        const ly2=Math.max(1,Math.floor(Math.max(uH,1)/Math.max(fH,1)));
+        b=perL2*ly2;
+        if(b>=5) b=Math.floor(b/5)*5;
+      }
       return b;
     };
     let bestFit=null;
@@ -653,7 +667,7 @@ Return ONLY a JSON array, no text, no explanation:
     /* Helper: calc all costs for a given quantity */
     const calcForQty=(q)=>{
       const palN=bpp>0?Math.ceil(q/bpp):1;
-      const palTH=palBaseH+(ly*fH);
+      const palTH=palBaseH+(ly*stackH);
       const maxTruck=globals.maxTruckHeightMm||2400;
       /* v2.5: tolerância 5% no limite de altura — paletes 1200+margem ainda empilham 2-a-2 */
       const canSt=palTH*2<=maxTruck*1.05;
@@ -688,7 +702,7 @@ Return ONLY a JSON array, no text, no explanation:
     const optUpVisible=bpp>0;
 
     const pnL=evalPanels(fefco.panels_l,L,W,H,comp,glueFlap),pnW=evalPanels(fefco.panels_w,L,W,H,comp,glueFlap);
-    return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:fH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optUp,optUpVisible,cUp,optPrev,cPrev,availMachines,palBaseH,bestFit};
+    return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:stackH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optUp,optUpVisible,cUp,optPrev,cPrev,availMachines,palBaseH,bestFit};
   },[c,cardTypes,machines,printLocs,globals,transport,pallets,fefcoModels,palletOverflow,qpb]);
 
   /* Auto-fallback: se a máquina seleccionada não está em availMachines, escolher a primeira disponível */
