@@ -366,6 +366,16 @@ function App(){
       const old=p.colorAreas||[];
       const arr=[];for(let i=0;i<n;i++)arr.push(i<old.length?old[i]:0);
       next.colorAreas=arr;
+      /* v2.5: se colors > 0 e printLoc é "00" (Without Printing), muda para o primeiro não-00 */
+      if(n>0&&next.printLocCode==="00"){
+        const first=printLocs.find(pl=>pl.code!=="00");
+        if(first)next.printLocCode=first.code;
+      }
+    }
+    /* v2.5: se utilizador escolhe "00" (Without Printing), reset colors */
+    if(k==="printLocCode"&&v==="00"){
+      next.numColors=0;
+      next.colorAreas=[];
     }
     /* v2.5: largura nunca pode ser maior que comprimento — auto-swap */
     if(k==="width"||k==="length"){
