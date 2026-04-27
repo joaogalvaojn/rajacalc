@@ -597,6 +597,26 @@ Return ONLY a JSON array, no text, no explanation:
       if(bpp>=divisor){bpp=Math.floor(bpp/divisor)*divisor;ly=Math.max(1,Math.ceil(bpp/perL));}
     }
 
+    /* v2.5: best-fit pallet — calcula bpp para todas as paletes ativas, escolhe a de maior bpp */
+    const bppFor=(p)=>{
+      if(!p||fA<=0||fB<=0||fH<=0)return 0;
+      const pLE=p.lengthMm*(1+2*palletOverflow), pWE=p.widthMm*(1+2*palletOverflow);
+      const a1=Math.floor(pLE/fA)*Math.floor(pWE/fB), a2=Math.floor(pLE/fB)*Math.floor(pWE/fA);
+      const fL=Math.max(1,a2>a1?Math.floor(pLE/fB):Math.floor(pLE/fA));
+      const fW2=Math.max(1,a2>a1?Math.floor(pWE/fA):Math.floor(pWE/fB));
+      const uH=(p.maxHeightMm-palBaseH)*1.01;
+      const ly2=Math.max(1,Math.floor(Math.max(uH,1)/Math.max(fH,1)));
+      let b=fL*fW2*ly2;
+      const dv=qpb>0?qpb:5;
+      if(b>=dv) b=Math.floor(b/dv)*dv;
+      return b;
+    };
+    let bestFit=null;
+    pallets.filter(p=>p.active!==false&&p.active!=="false").forEach(p=>{
+      const b=bppFor(p);
+      if(b>0&&(!bestFit||b>bestFit.bpp))bestFit={p,bpp:b};
+    });
+
     /* Minimum qty: max of (min order m2, 1 full pallet) */
     const minQtyM2=Math.ceil(globals.minOrderM2/m2);
     const minQtyPal=bpp>0?bpp:1;
@@ -660,7 +680,7 @@ Return ONLY a JSON array, no text, no explanation:
     const cUp=calcForQty(optUp);
 
     const pnL=evalPanels(fefco.panels_l,L,W,H,comp,glueFlap),pnW=evalPanels(fefco.panels_w,L,W,H,comp,glueFlap);
-    return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:fH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optDown,optUp,optUpVisible,cDown,cUp,availMachines,palBaseH};
+    return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:fH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optDown,optUp,optUpVisible,cDown,cUp,availMachines,palBaseH,bestFit};
   },[c,cardTypes,machines,printLocs,globals,transport,pallets,fefcoModels,palletOverflow,qpb]);
 
   /* Auto-fallback: se a máquina seleccionada não está em availMachines, escolher a primeira disponível */
@@ -900,6 +920,7 @@ Return ONLY a JSON array, no text, no explanation:
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
               {pricing&&<div style={cardSt}><div style={cardHd}><SecTitle text="Price Breakdown"/><span style={{fontSize:20,fontWeight:900,color:T.priD}}>{EUR(pricing.total)}</span></div><div style={{padding:0}}>
                 {pricing.availMachines&&pricing.availMachines.length===0&&<div style={{background:"#fef2f2",padding:"10px 14px",borderBottom:"1px solid #fecaca",fontSize:13,color:T.err,fontWeight:600}}>⛔ No machine available for sheet of {pricing.sheetL}×{pricing.sheetW} mm</div>}
+                {pricing.bestFit&&pricing.bestFit.p&&pricing.bestFit.p.palletTypeId!==c.palletTypeId&&pricing.bestFit.bpp>pricing.bpp&&<div style={{background:"#eef9ee",padding:"8px 14px",borderBottom:"1px solid #c6f0c6",fontSize:12,color:T.dark,display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><span>💡 Better pallet fit: <strong>{pricing.bestFit.p.name}</strong> — {pricing.bestFit.bpp} boxes/pallet (vs {pricing.bpp} now)</span><button onClick={()=>up("palletTypeId",pricing.bestFit.p.palletTypeId)} style={{...btnS("pri"),padding:"5px 10px",fontSize:11,whiteSpace:"nowrap"}}>Switch to {pricing.bestFit.p.name}</button></div>}
                 {pricing.qty!==pricing.reqQty&&<div style={{background:"#fffbeb",padding:"8px 14px",borderBottom:"1px solid #fde68a",fontSize:12,color:"#92400e"}}>Pedido: {pricing.reqQty} → Ajustado para <strong>{pricing.qty}</strong> (paletes completas, min {pricing.minQty})</div>}
                 <BDRow label={"Quantity"} value={pricing.qty+" pcs ("+pricing.palNeeded+" pal.)"}/>
                 <BDRow label={"Material ("+pricing.m2.toFixed(3)+"m2 x "+EUR(pricing.ct.pricePerM2)+"/m2 x "+pricing.qty+")"} value={EUR(pricing.matTotal)}/>
