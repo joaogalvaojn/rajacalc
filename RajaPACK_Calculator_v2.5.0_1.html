@@ -370,7 +370,6 @@ function App(){
   const[palletOverflow,setPalletOverflow]=useState(0); /* v2.5: 0 / 0.05 / 0.10 — % overflow por lado da palete */
   const[qpb,setQpb]=useState(0);                       /* v2.5: Quantity Per Bundle. 0 = sem agrupamento */
   const[pdfBusy,setPdfBusy]=useState(false);           /* v2.5: feedback durante geração PDF */
-  const[qtyNavigated,setQtyNavigated]=useState(false); /* v2.5: utilizador clicou Next/Prev em Other quantities → mostra Previous */
   const[userList,setUserList]=useState([]);
   const[newUser,setNewUser]=useState({email:"",password:"",displayName:"",role:"user"});
   const[nuErr,setNuErr]=useState("");
@@ -670,12 +669,12 @@ Return ONLY a JSON array, no text, no explanation:
     const main=calcForQty(qty);
     const totalPrintArea=(c.colorAreas||[]).reduce((s,a)=>s+(a||0),0);
 
-    /* v2.5: Other quantities — mostra Current + Next pallet (sempre) + Previous (após
-       o user ter clicado pelo menos uma vez nas cards de navegação). */
+    /* v2.5: Other quantities — Current + Next pallet (sempre) + Previous (sempre que
+       a palete abaixo respeite minQty — m² mínimos da encomenda). */
     const optUp=bpp>0?(main.palNeeded+1)*bpp:qty;
     const cUp=bpp>0?calcForQty(optUp):main;
     const optPrev=bpp>0&&main.palNeeded>1?(main.palNeeded-1)*bpp:0;
-    const cPrev=optPrev>0?calcForQty(optPrev):null;
+    const cPrev=optPrev>=minQty&&optPrev>0?calcForQty(optPrev):null;
     const optUpVisible=bpp>0;
 
     const pnL=evalPanels(fefco.panels_l,L,W,H,comp,glueFlap),pnW=evalPanels(fefco.panels_w,L,W,H,comp,glueFlap);
@@ -872,7 +871,7 @@ Return ONLY a JSON array, no text, no explanation:
             <div style={{...lbS,marginBottom:12}}>Box Specification (inner dimensions)</div>
             <div style={{marginBottom:10}}><div style={lbS}>FEFCO Model</div><select style={{...inS,fontWeight:700,color:T.priD}} value={c.fefcoId} onChange={e=>{up("fefcoId",e.target.value);setAiLayout(null);}}>{fefcoModels.filter(m=>m.active!==false&&m.active!=="false").map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
             <div style={{marginBottom:10}}><div style={lbS}>Cardboard Type</div><select style={inS} value={c.cardTypeId} onChange={e=>up("cardTypeId",e.target.value)}>{cardTypes.filter(ct=>ct.active!==false&&ct.active!=="false").map(ct=><option key={ct.cardTypeId} value={ct.cardTypeId}>{ct.name} - {ct.flute} ({ct.thicknessMm}mm)</option>)}</select></div>
-            {[["Length (mm)","length"],["Width (mm)","width"],["Height (mm)","height"],["Quantity","quantity"]].map(([lb,ky])=><div key={ky} style={{marginBottom:8}}><div style={lbS}>{lb}</div><input style={inS} type="number" min="1" value={c[ky]} onChange={e=>{if(ky==="quantity")setQtyNavigated(false);up(ky,e.target.value);}}/></div>)}
+            {[["Length (mm)","length"],["Width (mm)","width"],["Height (mm)","height"],["Quantity","quantity"]].map(([lb,ky])=><div key={ky} style={{marginBottom:8}}><div style={lbS}>{lb}</div><input style={inS} type="number" min="1" value={c[ky]} onChange={e=>up(ky,e.target.value)}/></div>)}
             <div style={{borderTop:"1px solid "+T.bdr2,paddingTop:12,marginTop:6}}/>
             <div style={{...lbS,marginBottom:10}}>Printing</div>
             <div style={{marginBottom:8}}><div style={lbS}>Print Location</div><select style={inS} value={c.printLocCode} onChange={e=>up("printLocCode",e.target.value)}>{printLocs.map(p=><option key={p.code} value={p.code}>{p.code} [{p.size}] {p.name}</option>)}</select></div>
@@ -932,11 +931,11 @@ Return ONLY a JSON array, no text, no explanation:
                 <div style={{display:"flex",justifyContent:"space-between",padding:"10px 14px"}}><span style={{color:T.t3,fontSize:13,fontWeight:600}}>Unit Price</span><span style={{fontFamily:"monospace",fontSize:18,fontWeight:700,color:T.dark}}>{EUR4(pricing.unit)}</span></div>
                 {pricing.pal&&<div style={{padding:"6px 14px 10px",fontSize:10,color:T.t4}}>Pallet H: {pricing.palTotalH}mm | Truck max: {globals.maxTruckHeightMm}mm | {pricing.canStack?"Stack 2":"1 per load"}</div>}
                 {pricing.bpp>0&&pricing.optUpVisible&&(()=>{
-                  const showPrev=qtyNavigated&&pricing.cPrev;
+                  const showPrev=!!pricing.cPrev;
                   return <div style={{background:"#f0fdf4",borderTop:"2px solid "+T.ok,padding:"12px 14px"}}>
                     <div style={{fontSize:11,fontWeight:700,color:T.ok,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:8}}>Other quantities (full pallets)</div>
                     <div style={{display:"grid",gridTemplateColumns:showPrev?"1fr 1fr 1fr":"1fr 1fr",gap:8,marginBottom:4}}>
-                      {showPrev&&<div style={{background:"#fff",border:"1px solid #c6f0c6",borderRadius:4,padding:10,textAlign:"center",cursor:"pointer"}} onClick={()=>{setQtyNavigated(true);up("quantity",String(pricing.optPrev));}}>
+                      {showPrev&&<div style={{background:"#fff",border:"1px solid #c6f0c6",borderRadius:4,padding:10,textAlign:"center",cursor:"pointer"}} onClick={()=>up("quantity",String(pricing.optPrev))}>
                         <div style={{fontSize:9,color:T.t4,textTransform:"uppercase",letterSpacing:"0.05em",marginBottom:2}}>Previous pallet</div>
                         <div style={{fontSize:18,fontWeight:900,color:T.priD}}>{pricing.cPrev.qty}</div>
                         <div style={{fontSize:10,color:T.t3}}>{pricing.cPrev.palNeeded} pal. | {EUR4(pricing.cPrev.unit)}/u</div>
@@ -948,7 +947,7 @@ Return ONLY a JSON array, no text, no explanation:
                         <div style={{fontSize:10,color:T.t3}}>{pricing.palNeeded} pal. | {EUR4(pricing.unit)}/u</div>
                         <div style={{fontSize:13,fontWeight:700,color:T.dark,marginTop:2}}>{EUR(pricing.total)}</div>
                       </div>
-                      <div style={{background:"#fff",border:"1px solid #c6f0c6",borderRadius:4,padding:10,textAlign:"center",cursor:"pointer"}} onClick={()=>{setQtyNavigated(true);up("quantity",String(pricing.optUp));}}>
+                      <div style={{background:"#fff",border:"1px solid #c6f0c6",borderRadius:4,padding:10,textAlign:"center",cursor:"pointer"}} onClick={()=>up("quantity",String(pricing.optUp))}>
                         <div style={{fontSize:9,color:T.t4,textTransform:"uppercase",letterSpacing:"0.05em",marginBottom:2}}>Next pallet</div>
                         <div style={{fontSize:18,fontWeight:900,color:T.priD}}>{pricing.cUp.qty}</div>
                         <div style={{fontSize:10,color:T.t3}}>{pricing.cUp.palNeeded} pal. | {EUR4(pricing.cUp.unit)}/u</div>
