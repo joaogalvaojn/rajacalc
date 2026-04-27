@@ -582,11 +582,12 @@ Return ONLY a JSON array, no text, no explanation:
     const fA=L+W,fB=shW,fH=cardThk*2;let fitL=0,fitW=0,ly=0,bpp=0,flatL=fA,flatW=fB;
     if(pal){
       /* v2.5: bounds efetivos com overflow por lado (palLenEff = palLen * (1 + 2*overflow))
-         + cap 70%: per-box overhang ≤ 70% da dim da caixa → fit ≤ floor(palDim/boxDim + 1.4) */
+         + cap suporte: cada caixa edge tem de ter ≥60% da sua dim suportada pela palete →
+         overhang per side ≤ 0.4×boxDim → fit ≤ floor(palDim/boxDim + 0.8) */
       const palLenEff=pal.lengthMm*(1+2*palletOverflow);
       const palWidEff=pal.widthMm*(1+2*palletOverflow);
-      const cap70=(pd,bd)=>Math.floor(pd/bd+1.4);
-      const fitDim=(pe,pd,bd)=>Math.min(Math.floor(pe/bd),cap70(pd,bd));
+      const capSupp=(pd,bd)=>Math.floor(pd/bd+0.8);
+      const fitDim=(pe,pd,bd)=>Math.min(Math.floor(pe/bd),capSupp(pd,bd));
       const fA_L=fitDim(palLenEff,pal.lengthMm,fA), fA_W=fitDim(palWidEff,pal.widthMm,fA);
       const fB_L=fitDim(palLenEff,pal.lengthMm,fB), fB_W=fitDim(palWidEff,pal.widthMm,fB);
       const o1=fA_L*fB_W, o2=fB_L*fA_W;
@@ -603,11 +604,11 @@ Return ONLY a JSON array, no text, no explanation:
     }
 
     /* v2.5: best-fit pallet — calcula bpp para todas as paletes ativas, escolhe a de maior bpp.
-       Aplica mesma cap 70% que o cálculo principal. */
+       Aplica mesma cap de suporte (≥60% por edge) que o cálculo principal. */
     const bppFor=(p)=>{
       if(!p||fA<=0||fB<=0||fH<=0)return 0;
       const pLE=p.lengthMm*(1+2*palletOverflow), pWE=p.widthMm*(1+2*palletOverflow);
-      const cap=(pd,bd)=>Math.floor(pd/bd+1.4);
+      const cap=(pd,bd)=>Math.floor(pd/bd+0.8);
       const fd=(pe,pd,bd)=>Math.min(Math.floor(pe/bd),cap(pd,bd));
       const aL=fd(pLE,p.lengthMm,fA), aW=fd(pWE,p.widthMm,fA);
       const bL=fd(pLE,p.lengthMm,fB), bW=fd(pWE,p.widthMm,fB);
