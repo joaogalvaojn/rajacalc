@@ -300,7 +300,7 @@ function DataTable({rows,setRows,cols,idKey,onSaveRow,onDeleteRow}){
 /* Matriz simples: máquinas × card_types com checkboxes. Toggle = INSERT ou DELETE na junction. */
 function MachineCardTypesPanel({machines,cardTypes,setMachines,tk,setSaveStatus}){
   const toggle=(machineId,cardTypeId)=>{
-    if(!tk)return;
+    if(!tk){alert("No session token");return;}
     const m=machines.find(x=>x.machineId===machineId);if(!m)return;
     const has=(m.cardTypes||[]).includes(cardTypeId);
     setSaveStatus("saving");
@@ -309,9 +309,14 @@ function MachineCardTypesPanel({machines,cardTypes,setMachines,tk,setSaveStatus}
     const headers=sbH(tk);
     const req=has
       ? fetch(url+"?machine_id=eq."+encodeURIComponent(machineId)+"&card_type_id=eq."+encodeURIComponent(cardTypeId),{method:"DELETE",headers})
-      : fetch(url,{method:"POST",headers:{...headers,"Prefer":"resolution=merge-duplicates"},body});
-    req.then(r=>{
-      if(!r.ok)throw r;
+      : fetch(url,{method:"POST",headers:{...headers,"Prefer":"resolution=merge-duplicates","Content-Type":"application/json"},body});
+    req.then(async r=>{
+      if(!r.ok){
+        const txt=await r.text();
+        console.error("machine_card_types error",r.status,txt);
+        alert("Erro ao gravar (HTTP "+r.status+"):\n"+txt);
+        throw r;
+      }
       setMachines(prev=>prev.map(x=>x.machineId===machineId?{...x,cardTypes:has?(x.cardTypes||[]).filter(id=>id!==cardTypeId):[...(x.cardTypes||[]),cardTypeId]}:x));
       setSaveStatus("saved");setTimeout(()=>setSaveStatus(""),1500);
     }).catch(()=>{setSaveStatus("error");setTimeout(()=>setSaveStatus(""),2500);});
