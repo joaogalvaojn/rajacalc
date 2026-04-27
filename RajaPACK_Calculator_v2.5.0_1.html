@@ -367,6 +367,11 @@ function App(){
       const arr=[];for(let i=0;i<n;i++)arr.push(i<old.length?old[i]:0);
       next.colorAreas=arr;
     }
+    /* v2.5: largura nunca pode ser maior que comprimento — auto-swap */
+    if(k==="width"||k==="length"){
+      const L=+next.length||0, W=+next.width||0;
+      if(W>L&&L>0){next.length=String(W);next.width=String(L);}
+    }
     return next;
   });
   const upColor=(idx,v)=>setC(p=>{const arr=[...(p.colorAreas||[])];arr[idx]=parseFloat(v)||0;return{...p,colorAreas:arr};});
