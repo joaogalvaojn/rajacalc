@@ -668,15 +668,12 @@ Return ONLY a JSON array, no text, no explanation:
     const totalPrintArea=(c.colorAreas||[]).reduce((s,a)=>s+(a||0),0);
 
     /* v2.5: Other quantities — mostra a quantidade actual + próxima palete completa acima.
-       Não mostra opções abaixo (não satisfariam o pedido). OptUp gated: só aparece se
-       nº de paletes for ímpar E altura/palete ≤ 1200mm (próximo par aproveita empilhamento). */
-    const optDown=qty;       /* "current" — alias para reutilizar a estrutura JSX */
+       Não mostra opções abaixo (não satisfariam o pedido). Sempre visível quando bpp>0. */
+    const optDown=qty;
     const cDown=main;
-    const palLow=main.palTotalH<=1200;
-    const palOdd=(main.palNeeded%2)===1;
-    const optUpVisible=bpp>0&&palLow&&palOdd;
-    const optUp=optUpVisible?(main.palNeeded+1)*bpp:qty;
-    const cUp=optUpVisible?calcForQty(optUp):main;
+    const optUp=bpp>0?(main.palNeeded+1)*bpp:qty;
+    const cUp=bpp>0?calcForQty(optUp):main;
+    const optUpVisible=bpp>0;
 
     const pnL=evalPanels(fefco.panels_l,L,W,H,comp,glueFlap),pnW=evalPanels(fefco.panels_w,L,W,H,comp,glueFlap);
     return{...main,sheetL:shL,sheetW:shW,comp,m2,minQty,reqQty,totalPrintArea,ct,flatL,flatW,flatH:fH,flatA:fA,flatB:fB,fitL,fitW,layers:ly,perLayer:fitL*fitW,pal,fefco,glueFlap,panelsL:pnL,panelsW:pnW,bpp,optDown,optUp,optUpVisible,cDown,cUp,availMachines,palBaseH,bestFit};
