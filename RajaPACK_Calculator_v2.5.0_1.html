@@ -177,12 +177,7 @@ function PalletSVG({fitL,fitW,layers,flatL,flatW,flatH,pal,bpp,aiLayout,palBaseH
   const els=[];
   els.push(<rect key={k()} x="0" y="0" width={svgW} height={svgH} fill="#fafcff" rx="6"/>);
   els.push(<text key={k()} x={topOx} y={20} fill={T.t2} fontSize="11" fontWeight="700">TOP VIEW</text>);
-  els.push(<text key={k()} x={topOx} y={32} fill={T.t3} fontSize="9">{boxes.length+" boxes/layer"+(aiLayout?" (AI)":"")}</text>);
-  /* v2.5: overhang em mm para cada lado quando a chapa extravasa a base da palete */
-  const ovX=Math.max(0,(usedW-palW)/2), ovY=Math.max(0,(usedD-palD)/2);
-  if(ovX>0||ovY>0){
-    els.push(<text key={k()} x={topOx} y={43} fill={T.warn} fontSize="9" fontWeight="700">{"Overhang: +"+Math.round(ovX)+"mm L / +"+Math.round(ovY)+"mm W per side"}</text>);
-  }
+  els.push(<text key={k()} x={topOx} y={32} fill={T.t3} fontSize="9">{boxes.length+" boxes/layer"}</text>);
   els.push(<rect key={k()} x={topOx} y={topOy} width={tW} height={tD} fill="#f5e6d0" stroke="#b8884e" strokeWidth="1.5" rx="2"/>);
   for(let sl=0;sl<3;sl++){const slY=topOy+tD*(sl+0.5)/3-3;els.push(<rect key={k()} x={topOx} y={slY} width={tW} height={6} fill="#e8d4b4" stroke="#c4a070" strokeWidth="0.3" rx="1"/>);}
   boxes.forEach((box,bi2)=>{const bx=topOx+(box.x+offsetX)*topSc+gap/2,by=topOy+(box.y+offsetY)*topSc+gap/2,bw=box.w*topSc-gap,bh=box.h*topSc-gap,ci=bi2%bxC.length;
@@ -935,7 +930,11 @@ Return ONLY a JSON array, no text, no explanation:
               </div></div>}
               {pricing&&<div style={cardSt}><div style={cardHd}><SecTitle text="Palletization"/></div><div style={cardBd}><div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10,marginBottom:10}}>{[{n:pricing.bpp,l:"Boxes/Pallet"},{n:pricing.palNeeded,l:"Pallets"},{n:pricing.qty,l:"Total"}].map((s,i)=><div key={i} style={{background:T.bg,border:"1px solid "+T.bdr,borderRadius:4,padding:10,textAlign:"center"}}><div style={{fontSize:22,fontWeight:900,color:T.priD}}>{s.n}</div><div style={{fontSize:9,color:T.t3,marginTop:2,textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:700}}>{s.l}</div></div>)}</div></div></div>}
             </div>
-            {pricing&&pricing.pal&&<div style={cardSt}><div style={cardHd}><SecTitle text="Pallet Layout"/><div style={{display:"flex",gap:8,alignItems:"center"}}><Badge text={(aiLayout?aiLayout.length:pricing.perLayer)+"/layer x "+pricing.layers} color="pri"/>{globals.aiApiKey?<button onClick={optimizePallet} disabled={aiLoading} style={{...btnS("pri"),padding:"6px 14px",fontSize:11,opacity:aiLoading?0.5:1}}>{aiLoading?"Optimizing...":"AI Optimize"}</button>:<span style={{fontSize:10,color:T.t4}}>API Key in Admin &gt; Globals</span>}{aiLayout&&<button onClick={()=>setAiLayout(null)} style={{...btnS("out"),padding:"6px 10px",fontSize:11}}>Reset</button>}</div></div><div style={{...cardBd,background:"#fafcff"}}><PalletSVG fitL={pricing.fitL} fitW={pricing.fitW} layers={pricing.layers} flatL={pricing.flatL} flatW={pricing.flatW} flatH={pricing.flatH} pal={pricing.pal} bpp={pricing.bpp} aiLayout={aiLayout} palBaseHmm={pricing.palBaseH}/></div></div>}
+            {pricing&&pricing.pal&&(()=>{
+              const ovX=Math.max(0,(pricing.fitL*pricing.flatL-pricing.pal.lengthMm)/2);
+              const ovY=Math.max(0,(pricing.fitW*pricing.flatW-pricing.pal.widthMm)/2);
+              return <div style={cardSt}><div style={cardHd}><SecTitle text="Pallet Layout"/><div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}><Badge text={pricing.perLayer+"/layer x "+pricing.layers} color="pri"/>{(ovX>0||ovY>0)&&<Badge text={"Overhang +"+Math.round(ovX)+"L / +"+Math.round(ovY)+"W mm/side"} color="warn"/>}</div></div><div style={{...cardBd,background:"#fafcff"}}><PalletSVG fitL={pricing.fitL} fitW={pricing.fitW} layers={pricing.layers} flatL={pricing.flatL} flatW={pricing.flatW} flatH={pricing.flatH} pal={pricing.pal} bpp={pricing.bpp} aiLayout={null} palBaseHmm={pricing.palBaseH}/></div></div>;
+            })()}
           </div>
         </div>}
 
