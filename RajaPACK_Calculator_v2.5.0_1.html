@@ -644,11 +644,10 @@ Return ONLY a JSON array, no text, no explanation:
       const palN=bpp>0?Math.ceil(q/bpp):1;
       const palTH=palBaseH+(ly*fH);
       const maxTruck=globals.maxTruckHeightMm||2400;
-      const canSt=palTH*2<=maxTruck;
+      /* v2.5: tolerância 5% no limite de altura — paletes 1200+margem ainda empilham 2-a-2 */
+      const canSt=palTH*2<=maxTruck*1.05;
       const ppl=canSt?2:1;
-      /* v2.5: 1 camião comporta ~33 paletes EUR no chão (×2 se stackable). nLoads = trucks. */
-      const palsPerTruck=(globals.palletsPerTruck||33)*ppl;
-      const nLoads=Math.ceil(palN/palsPerTruck);
+      const nLoads=Math.ceil(palN/ppl);
       const palP=pal?(pal.price||0):0;
       const mT=m2*ct.pricePerM2*q;
       const pl=printLocs.find(p=>p.code===c.printLocCode);
@@ -748,7 +747,7 @@ Return ONLY a JSON array, no text, no explanation:
           row("Pallet",pal.name?pal.name+" ("+pal.lengthMm+"×"+pal.widthMm+")":"—")+
           row("Overflow",ovfPct)+
           row("QPB",qpb===0?"no bundling":qpb)+
-          row("Pallets",pricing.palNeeded+(pricing.canStack?" (stackable)":""))+
+          row("Pallets",pricing.palNeeded+" ("+(pricing.canStack?"2 pal/load":"1 pal/load")+")")+
           row("Loads",pricing.numLoads)+
         '</table>')+
       '</div>'+
@@ -926,7 +925,7 @@ Return ONLY a JSON array, no text, no explanation:
                 <BDRow label={"Tooling ("+c.numColors+" cliches, "+pricing.totalPrintArea.toFixed(0)+" cm2 x "+EUR(globals.toolingCostPerCm2)+"/cm2)"} value={EUR(pricing.tooling)}/>
                 <BDRow label="Production" value={EUR(pricing.prodTotal)}/>
                 <BDRow label={"Pallets ("+pricing.palNeeded+" x "+EUR(pricing.pal?.price||0)+")"} value={EUR(pricing.palletsCost)}/>
-                <BDRow label={"Transport "+c.district+" ("+pricing.numLoads+" load"+(pricing.numLoads>1?"s":"")+" x "+EUR(pricing.costPerLoad)+(pricing.canStack?" - stackable":"")+")"} value={EUR(pricing.transCost)}/>
+                <BDRow label={"Transport "+c.district+" ("+pricing.numLoads+" load"+(pricing.numLoads>1?"s":"")+" x "+EUR(pricing.costPerLoad)+(pricing.canStack?" - 2 pal/load":" - 1 pal/load")+")"} value={EUR(pricing.transCost)}/>
                 <BDRow label="TOTAL" value={EUR(pricing.total)} total/>
                 <div style={{display:"flex",justifyContent:"space-between",padding:"10px 14px"}}><span style={{color:T.t3,fontSize:13,fontWeight:600}}>Unit Price</span><span style={{fontFamily:"monospace",fontSize:18,fontWeight:700,color:T.dark}}>{EUR4(pricing.unit)}</span></div>
                 {pricing.pal&&<div style={{padding:"6px 14px 10px",fontSize:10,color:T.t4}}>Pallet H: {pricing.palTotalH}mm | Truck max: {globals.maxTruckHeightMm}mm | {pricing.canStack?"Stack 2":"1 per load"}</div>}
