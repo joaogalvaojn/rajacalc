@@ -581,12 +581,17 @@ Return ONLY a JSON array, no text, no explanation:
     const cardThk=+ct.thicknessMm||comp;
     const fA=L+W,fB=shW,fH=cardThk*2;let fitL=0,fitW=0,ly=0,bpp=0,flatL=fA,flatW=fB;
     if(pal){
-      /* v2.5: bounds efetivos com overflow por lado (palLenEff = palLen * (1 + 2*overflow)) */
+      /* v2.5: bounds efetivos com overflow por lado (palLenEff = palLen * (1 + 2*overflow))
+         + cap 70%: per-box overhang ≤ 70% da dim da caixa → fit ≤ floor(palDim/boxDim + 1.4) */
       const palLenEff=pal.lengthMm*(1+2*palletOverflow);
       const palWidEff=pal.widthMm*(1+2*palletOverflow);
-      const o1=Math.floor(palLenEff/fA)*Math.floor(palWidEff/fB),o2=Math.floor(palLenEff/fB)*Math.floor(palWidEff/fA);
-      if(o2>o1){fitL=Math.max(1,Math.floor(palLenEff/fB));fitW=Math.max(1,Math.floor(palWidEff/fA));flatL=fB;flatW=fA;}
-      else{fitL=Math.max(1,Math.floor(palLenEff/fA));fitW=Math.max(1,Math.floor(palWidEff/fB));}
+      const cap70=(pd,bd)=>Math.floor(pd/bd+1.4);
+      const fitDim=(pe,pd,bd)=>Math.min(Math.floor(pe/bd),cap70(pd,bd));
+      const fA_L=fitDim(palLenEff,pal.lengthMm,fA), fA_W=fitDim(palWidEff,pal.widthMm,fA);
+      const fB_L=fitDim(palLenEff,pal.lengthMm,fB), fB_W=fitDim(palWidEff,pal.widthMm,fB);
+      const o1=fA_L*fB_W, o2=fB_L*fA_W;
+      if(o2>o1){fitL=Math.max(1,fB_L);fitW=Math.max(1,fA_W);flatL=fB;flatW=fA;}
+      else{fitL=Math.max(1,fA_L);fitW=Math.max(1,fB_W);}
       /* v2.5: tolerância de +1% acima da altura útil (pode ultrapassar o limite máximo em 1%) */
       const usableH=(pal.maxHeightMm-palBaseH)*1.01;
       ly=Math.max(1,Math.floor(Math.max(usableH,1)/Math.max(fH,1)));
@@ -597,13 +602,17 @@ Return ONLY a JSON array, no text, no explanation:
       if(bpp>=divisor){bpp=Math.floor(bpp/divisor)*divisor;ly=Math.max(1,Math.ceil(bpp/perL));}
     }
 
-    /* v2.5: best-fit pallet — calcula bpp para todas as paletes ativas, escolhe a de maior bpp */
+    /* v2.5: best-fit pallet — calcula bpp para todas as paletes ativas, escolhe a de maior bpp.
+       Aplica mesma cap 70% que o cálculo principal. */
     const bppFor=(p)=>{
       if(!p||fA<=0||fB<=0||fH<=0)return 0;
       const pLE=p.lengthMm*(1+2*palletOverflow), pWE=p.widthMm*(1+2*palletOverflow);
-      const a1=Math.floor(pLE/fA)*Math.floor(pWE/fB), a2=Math.floor(pLE/fB)*Math.floor(pWE/fA);
-      const fL=Math.max(1,a2>a1?Math.floor(pLE/fB):Math.floor(pLE/fA));
-      const fW2=Math.max(1,a2>a1?Math.floor(pWE/fA):Math.floor(pWE/fB));
+      const cap=(pd,bd)=>Math.floor(pd/bd+1.4);
+      const fd=(pe,pd,bd)=>Math.min(Math.floor(pe/bd),cap(pd,bd));
+      const aL=fd(pLE,p.lengthMm,fA), aW=fd(pWE,p.widthMm,fA);
+      const bL=fd(pLE,p.lengthMm,fB), bW=fd(pWE,p.widthMm,fB);
+      const a1=aL*bW, a2=bL*aW;
+      const fL=Math.max(1,a2>a1?bL:aL), fW2=Math.max(1,a2>a1?aW:bW);
       const uH=(p.maxHeightMm-palBaseH)*1.01;
       const ly2=Math.max(1,Math.floor(Math.max(uH,1)/Math.max(fH,1)));
       let b=fL*fW2*ly2;
