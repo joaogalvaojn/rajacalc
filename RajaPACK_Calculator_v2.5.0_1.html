@@ -208,13 +208,13 @@ const D_PA=[{palletTypeId:"EUR",name:"Euro Pallet",lengthMm:1200,widthMm:800,max
 
 /* DB mappers */
 const mCT=r=>({cardTypeId:r.id,name:r.name,flute:r.flute,thicknessMm:+r.thickness_mm,compensationMm:+(r.compensation_mm??r.thickness_mm),pricePerM2:+r.price_per_m2,flapOffsetMm:+(r.flap_offset_mm||0),active:r.active!==false});
-const mTR=r=>({district:r.district,cost:+r.cost});
+const mTR=r=>({district:r.district,cost:+r.cost,cost12:+(r.cost_12||0),cost22:+(r.cost_22||0)});
 const mMC=r=>({machineId:r.id,name:r.name,flexoSize:r.flexo_size,costPerUnit:+r.cost_per_unit,setupCost:+r.setup_cost,minWidthMm:+(r.min_width_mm||0),maxWidthMm:+(r.max_width_mm||0),minLengthMm:+(r.min_length_mm||0),maxLengthMm:+(r.max_length_mm||0),minBoxL:+(r.min_box_l_mm||0),maxBoxL:+(r.max_box_l_mm||0),minBoxW:+(r.min_box_w_mm||0),maxBoxW:+(r.max_box_w_mm||0),minBoxH:+(r.min_box_h_mm||0),maxBoxH:+(r.max_box_h_mm||0),maxColors:+(r.max_colors||0),cardTypes:Array.isArray(r.machine_card_types)?r.machine_card_types.map(x=>x.card_type_id):[]});
 const mPL=r=>({code:r.code,size:r.size,name:r.name,small:+r.small,medium:+r.medium,large:+r.large});
 const mGL=rows=>{const r=rows[0]||{};return{toolingCostPerCm2:+(r.tooling_cost_per_cm2||0.012),minOrderM2:+(r.min_order_m2||500),aiApiKey:r.ai_api_key||"",maxTruckHeightMm:+(r.max_truck_height_mm||2400)};};
 const mPA=r=>({palletTypeId:r.id,name:r.name,lengthMm:+r.length_mm,widthMm:+r.width_mm,maxHeightMm:+r.max_height_mm,price:+(r.price||0),active:r.active!==false});
 const uCT=r=>({id:r.cardTypeId,name:r.name,flute:r.flute,thickness_mm:r.thicknessMm,compensation_mm:r.compensationMm,price_per_m2:r.pricePerM2,flap_offset_mm:r.flapOffsetMm||0,active:r.active!==false});
-const uTR=r=>({district:r.district,cost:r.cost});
+const uTR=r=>({district:r.district,cost:r.cost,cost_12:r.cost12||0,cost_22:r.cost22||0});
 const uMC=r=>({id:r.machineId,name:r.name,flexo_size:r.flexoSize,cost_per_unit:r.costPerUnit,setup_cost:r.setupCost,min_width_mm:r.minWidthMm||0,max_width_mm:r.maxWidthMm||0,min_length_mm:r.minLengthMm||0,max_length_mm:r.maxLengthMm||0,min_box_l_mm:r.minBoxL||0,max_box_l_mm:r.maxBoxL||0,min_box_w_mm:r.minBoxW||0,max_box_w_mm:r.maxBoxW||0,min_box_h_mm:r.minBoxH||0,max_box_h_mm:r.maxBoxH||0,max_colors:r.maxColors||0});
 const uPL=r=>({code:r.code,size:r.size,name:r.name,small:r.small,medium:r.medium,large:r.large});
 const uGL=g=>({id:1,tooling_cost_per_cm2:g.toolingCostPerCm2,min_order_m2:g.minOrderM2,ai_api_key:g.aiApiKey||"",max_truck_height_mm:g.maxTruckHeightMm||2400});
@@ -694,7 +694,8 @@ Return ONLY a JSON array, no text, no explanation:
       const prodT=mach?mach.costPerUnit*q+mach.setupCost:0;
       const palC=palP*palN;
       const tr=transport.find(t=>t.district===c.district);
-      const cpl=tr?tr.cost:0;
+      /* v2.5: tiered transport — ≥22 paletes usa cost_22, ≥12 usa cost_12, senão cost. 0 = fallback ao tier anterior. */
+      const cpl=tr?(palN>=22&&tr.cost22>0?tr.cost22:palN>=12&&tr.cost12>0?tr.cost12:tr.cost):0;
       const trC=cpl*nLoads;
       const tot=mT+prT+tool+prodT+palC+trC;
       return{qty:q,matTotal:mT,printRate:pRate,printTotal:prT,tooling:tool,prodTotal:prodT,palletsCost:palC,transCost:trC,costPerLoad:cpl,numLoads:nLoads,palNeeded:palN,palTotalH:palTH,canStack:canSt,palsPerLoad:ppl,total:tot,unit:q>0?tot/q:0};
@@ -1006,7 +1007,7 @@ Return ONLY a JSON array, no text, no explanation:
         {page==="admin"&&isAdmin&&<div style={{flex:1,overflow:"auto",padding:"22px 26px"}}>
           <div style={{display:"flex",gap:4,flexWrap:"wrap",marginBottom:14}}>{["Cardboard","Transport","Machines","Print Locations","FEFCO Models","Globals","Pallets"].map(t=><button key={t} onClick={()=>setAdminTab(t)} style={btnS(adminTab===t?"pri":"out")}>{t}</button>)}</div>
           {adminTab==="Cardboard"&&<DataTable rows={cardTypes} setRows={setCardTypes} idKey="cardTypeId" onSaveRow={saveCT} onDeleteRow={delCT} cols={[{key:"cardTypeId",label:"ID",def:""},{key:"name",label:"Name",def:""},{key:"flute",label:"Flute",def:"B"},{key:"thicknessMm",label:"Thickness (info)",num:true,def:3},{key:"compensationMm",label:"Compensation (mm)",num:true,def:0},{key:"pricePerM2",label:"Price/m2",num:true,def:0.5,fmt:EUR},{key:"flapOffsetMm",label:"Flap +/-",num:true,def:0},{key:"active",label:"Active",def:true,opts:["true","false"]}]}/>}
-          {adminTab==="Transport"&&<DataTable rows={transport} setRows={setTransport} idKey="district" onSaveRow={saveTR} onDeleteRow={delTR} cols={[{key:"district",label:"District",def:""},{key:"cost",label:"Cost",num:true,def:25,fmt:EUR}]}/>}
+          {adminTab==="Transport"&&<DataTable rows={transport} setRows={setTransport} idKey="district" onSaveRow={saveTR} onDeleteRow={delTR} cols={[{key:"district",label:"District",def:""},{key:"cost",label:"Cost (<12 pal.)",num:true,def:25,fmt:EUR},{key:"cost12",label:"Cost (≥12 pal.)",num:true,def:0,fmt:EUR},{key:"cost22",label:"Cost (≥22 pal.)",num:true,def:0,fmt:EUR}]}/>}
           {adminTab==="Machines"&&<div><DataTable rows={machines} setRows={setMachines} idKey="machineId" onSaveRow={saveMC} onDeleteRow={delMC} cols={[{key:"machineId",label:"ID",def:""},{key:"name",label:"Name",def:""},{key:"flexoSize",label:"Size",def:"small",opts:["small","medium","large"]},{key:"costPerUnit",label:"Cost/u",num:true,def:0.03,fmt:EUR4},{key:"setupCost",label:"Setup",num:true,def:25,fmt:EUR},{key:"minWidthMm",label:"Sheet W min",num:true,def:0},{key:"maxWidthMm",label:"Sheet W max",num:true,def:0},{key:"minLengthMm",label:"Sheet L min",num:true,def:0},{key:"maxLengthMm",label:"Sheet L max",num:true,def:0},{key:"minBoxL",label:"Box L min",num:true,def:0},{key:"maxBoxL",label:"Box L max",num:true,def:0},{key:"minBoxW",label:"Box W min",num:true,def:0},{key:"maxBoxW",label:"Box W max",num:true,def:0},{key:"minBoxH",label:"Box H min",num:true,def:0},{key:"maxBoxH",label:"Box H max",num:true,def:0},{key:"maxColors",label:"Max Colors",num:true,def:0}]}/><div style={{marginTop:8,fontSize:11,color:T.t3}}>0 = no limit (any column). Colors compares against the "Colors" input in the main form.</div><MachineCardTypesPanel machines={machines} cardTypes={cardTypes} setMachines={setMachines} tk={tk} setSaveStatus={setSaveStatus}/></div>}
           {adminTab==="Print Locations"&&<DataTable rows={printLocs} setRows={setPrintLocs} idKey="code" onSaveRow={savePL} onDeleteRow={delPL} cols={[{key:"code",label:"Code",def:""},{key:"size",label:"Size",def:"M"},{key:"name",label:"Name",def:""},{key:"small",label:"S",num:true,def:0},{key:"medium",label:"M",num:true,def:0},{key:"large",label:"L",num:true,def:0}]}/>}
           {adminTab==="FEFCO Models"&&<div>
